@@ -80,7 +80,7 @@ Superb Warfare's native locking, menus, vehicle tools, multi-seat controls, movi
 | Platform | Minecraft | Loader | Required Dependencies | Optional Limb/Torso Bending |
 | --- | --- | --- | --- | --- |
 | **NeoForge** | `1.21.1` | NeoForge `21.1.248+` | [AnimCue](https://github.com/kltyton/AnimCue) (`interactive_animation >= 0.1.1`), Superb Warfare (`>= 0.8.9.2`), GeckoLib, Kotlin for Forge | Player Animation Library (PAL) + PAL More Rotation |
-| **Forge** | `1.20.1` | Forge `47.4.22+` | [AnimCue](https://github.com/kltyton/AnimCue) (`interactive_animation >= 0.1.1`), Superb Warfare (`>= 0.8.9.2`), GeckoLib, Kotlin for Forge, MixinExtras (`>= 0.3.6`, provided by Superb Warfare) | playerAnimator + bendy-lib + PAL More Rotation (Forge) |
+| **Forge** | `1.20.1` | Forge `47.4.22+` | [AnimCue](https://github.com/kltyton/AnimCue) (`interactive_animation >= 0.1.1`), Superb Warfare (`>= 0.8.9.2`), GeckoLib, Kotlin for Forge *(MixinExtras `0.3.6+` / `0.5.0+` is provided automatically at runtime by Superb Warfare or modpack game libraries)* | playerAnimator + bendy-lib + PAL More Rotation (Forge) |
 
 All dependencies are installed side-by-side (no Jar-in-Jar bundling).
 

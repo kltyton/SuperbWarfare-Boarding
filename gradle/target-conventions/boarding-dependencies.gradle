@@ -1,5 +1,9 @@
 repositories {
     maven {
+        url = uri('https://maven.sighs.cc/repository/maven-public/')
+        content { includeGroup('com.kltyton') }
+    }
+    maven {
         url = uri('https://maven.sighs.top/releases')
         content { includeGroup('com.kltyton') }
     }

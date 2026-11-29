@@ -32,13 +32,6 @@ ordering = "AFTER"
 side = "BOTH"
 
 [[dependencies.${mod_id}]]
-modId = "mixinextras"
-mandatory = true
-versionRange = "[0.3.6,)"
-ordering = "NONE"
-side = "BOTH"
-
-[[dependencies.${mod_id}]]
 modId = "forge"
 mandatory = true
 versionRange = "${loader_version_range}"

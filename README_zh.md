@@ -80,7 +80,7 @@
 | 平台 | Minecraft | 加载器 | 必需前置 | 可选肢体/躯干弯曲增强 |
 | --- | --- | --- | --- | --- |
 | **NeoForge** | `1.21.1` | NeoForge `21.1.248+` | [合拍 AnimCue](https://github.com/kltyton/AnimCue)（`interactive_animation >= 0.1.1`）、Superb Warfare（`>= 0.8.9.2`）、GeckoLib、Kotlin for Forge | Player Animation Library（PAL）+ PAL More Rotation |
-| **Forge** | `1.20.1` | Forge `47.4.22+` | [合拍 AnimCue](https://github.com/kltyton/AnimCue)（`interactive_animation >= 0.1.1`）、Superb Warfare（`>= 0.8.9.2`）、GeckoLib、Kotlin for Forge、MixinExtras（`>= 0.3.6`，随 Superb Warfare 提供） | playerAnimator + bendy-lib + PAL More Rotation（Forge 版） |
+| **Forge** | `1.20.1` | Forge `47.4.22+` | [合拍 AnimCue](https://github.com/kltyton/AnimCue)（`interactive_animation >= 0.1.1`）、Superb Warfare（`>= 0.8.9.2`）、GeckoLib、Kotlin for Forge（MixinExtras `0.3.6+` / `0.5.0+` 由 Superb Warfare 或整合包运行库自动提供，无需单独 `mixinextras` Forge 模组条目） | playerAnimator + bendy-lib + PAL More Rotation（Forge 版） |
 
 所有前置均并排安装，模组本体不内嵌第三方依赖包。
 

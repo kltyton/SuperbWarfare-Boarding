@@ -59,7 +59,7 @@
 ### Requirements
 
 - **NeoForge 1.21.1** (`21.1.248+`): **AnimCue** (`interactive_animation >= 0.1.1`), **Superb Warfare** (`>= 0.8.9.2`), **GeckoLib**, **Kotlin for Forge** *(Optional: Player Animation Library + PAL More Rotation for smooth limb/torso bending)*
-- **Forge 1.20.1** (`47.4.22+`): **AnimCue** (`interactive_animation >= 0.1.1`), **Superb Warfare** (`>= 0.8.9.2`), **GeckoLib**, **Kotlin for Forge**, **MixinExtras** (`>= 0.3.6`, bundled with Superb Warfare) *(Optional: playerAnimator + bendy-lib + PAL More Rotation Forge)*
+- **Forge 1.20.1** (`47.4.22+`): **AnimCue** (`interactive_animation >= 0.1.1`), **Superb Warfare** (`>= 0.8.9.2`), **GeckoLib**, **Kotlin for Forge** *(MixinExtras `0.3.6+` / `0.5.0+` is provided automatically at runtime; optional: playerAnimator + bendy-lib + PAL More Rotation Forge)*
 ```
 
 ---
@@ -105,12 +105,27 @@
   - 必需：**合拍 AnimCue**（`interactive_animation >= 0.1.1`）、**卓越前线 Superb Warfare**（`>= 0.8.9.2`）、**GeckoLib**、**Kotlin for Forge**
   - 可选增强：**Player Animation Library（PAL）** + **PAL More Rotation**（开启流畅的关节弯曲与肢体动作）
 - **Forge 1.20.1**（`47.4.22+`）：
-  - 必需：**合拍 AnimCue**（`interactive_animation >= 0.1.1`）、**卓越前线 Superb Warfare**（`>= 0.8.9.2`）、**GeckoLib**、**Kotlin for Forge**、**MixinExtras**（`>= 0.3.6`，卓越前线已自带）
+  - 必需：**合拍 AnimCue**（`interactive_animation >= 0.1.1`）、**卓越前线 Superb Warfare**（`>= 0.8.9.2`）、**GeckoLib**、**Kotlin for Forge**（MixinExtras `0.3.6+` / `0.5.0+` 由卓越前线或整合包运行库自动提供）
   - 可选增强：**playerAnimator** + **bendy-lib** + **PAL More Rotation（Forge 版）**
 
 ---
 
-## 3. 版本发布日志 · Release Notes (`v0.1.1` & `v0.1.0`)
+## 3. 版本发布日志 · Release Notes (`v0.1.2`, `v0.1.1` & `v0.1.0`)
+
+### v0.1.2 中文更新日志
+
+**卓越前线：登乘演出 v0.1.2（修复 Forge 1.20.1 启动报错 `Missing: 'mixinextras'`）**
+
+- **修复 Forge 1.20.1 整合包 MixinExtras 0.5.0+ 误报缺前置崩溃**：移除 `META-INF/mods.toml` 中硬编码的 `modId = "mixinextras"` 必需依赖声明。MixinExtras `0.5.0+`（以纯 `GAMELIBRARY` 发行、不再携带 `mods.toml`）在整合包中覆盖卓越前线自带的 `0.3.6` 后，旧版声明会导致 Forge 在有安装卓越前线时仍报 `Missing: 'mixinextras'`；移除后可兼容 `0.3.6+` 与 `0.5.0+` 全版本 MixinExtras 运行库。
+- **构建仓库补全**：在依赖配置中补齐 `maven.sighs.cc` 公开仓库解析 AnimCue 运行库。
+
+### v0.1.2 English Release Notes
+
+**Superb Warfare: Boarding v0.1.2 (Fix Forge 1.20.1 `Missing: 'mixinextras'` Startup Crash)**
+
+- **Fix Forge 1.20.1 Modpack Startup Crash with MixinExtras 0.5.0+**: Removed the redundant `modId = "mixinextras"` mandatory dependency entry from `META-INF/mods.toml`. MixinExtras `0.5.0+` ships purely as `FMLModType: GAMELIBRARY` without a `mods.toml`, so whenever a modpack resolved MixinExtras `0.5.0+` over Superb Warfare's nested `0.3.6`, Forge falsely reported `Missing: 'mixinextras'` even with Superb Warfare installed. MixinExtras `0.3.6+` / `0.5.0+` now resolves cleanly at runtime without FML metadata conflicts.
+
+---
 
 ### v0.1.1 中文更新日志
 
