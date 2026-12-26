@@ -1,12 +1,23 @@
 package com.kltyton.sortie.hangar;
 
 import com.mojang.authlib.GameProfile;
+import java.util.List;
+import java.util.Arrays;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.world.item.crafting.Ingredient;
+import io.netty.buffer.Unpooled;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.core.*;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.*;
 import net.minecraftforge.gametest.*;
 import net.minecraftforge.common.util.FakePlayerFactory;
 import java.util.UUID;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import com.kltyton.sortie.Sortie;
+import com.kltyton.sortie.Terminal;
 
 @GameTestHolder("sortie")
 @PrefixGameTestTemplate(false)
@@ -19,6 +30,16 @@ public class DepartureChecks {
     }
     @GameTest(template="pad",timeoutTicks=205)
     public static void emptyVehiclesFollowSeparateRoutes(GameTestHelper h){
+        var van=AccessCourse.find("ywzj_vehicle:hiace");
+        var origin=new Vec3(-13.5,-59.99,18.5);
+        var raw=new Vec3(-13,-60.099,20);
+        var seat=van.seatAnchor(origin,raw);
+        var foot=new Vec3(-11.92,-60,19.82);
+        for(boolean exit:new boolean[]{false,true})for(int i=0;i<=120;i++){
+            var pos=van.point(origin,seat,foot,new Vec3(1,0,0),exit,i/120.);
+            h.assertTrue(pos.y>=foot.y-.001,"Hiace root below pavement at "+i+" exit="+exit);
+        }
+        h.assertTrue(van.seatAnchor(origin,raw.add(0,1,0)).equals(raw.add(0,1,0)),"raised seat offset");
         var w=h.getLevel();
         var base=h.absolutePos(BlockPos.ZERO).above(26);
         clearLane(h,base);
@@ -58,7 +79,7 @@ public class DepartureChecks {
         });
     }
     @GameTest(template="pad")
-    public static void retiredOrdersAndRouteObstacles(GameTestHelper h){
+    public static void routeObstacles(GameTestHelper h){
         var w=h.getLevel();
         var base=h.absolutePos(BlockPos.ZERO).above(44);
         clearLane(h,base);
@@ -73,9 +94,131 @@ public class DepartureChecks {
         h.assertTrue(!VehicleGeometry.clear(car,bay,base,true),"obstacle skipped");
         w.removeBlock(base.south(3),false);w.removeBlock(base.south(4).below(),false);
         h.assertTrue(!VehicleGeometry.clear(car,bay,base,true),"floor gap skipped");
-        car.getPersistentData().put("SortieOrders",new net.minecraft.nbt.CompoundTag());
-        Departure.track(car);
-        h.assertTrue(!car.getPersistentData().contains("SortieOrders")&&!Departure.towing(car),"retired orders survived");
+        h.succeed();
+    }
+
+    @GameTest(template="pad")
+    public static void markedPilotOnly(GameTestHelper h){
+        var w=h.getLevel();
+        var base=h.absolutePos(BlockPos.ZERO).above(55);
+        var captain=FakePlayerFactory.get(w,new GameProfile(UUID.randomUUID(),"WingCaptain"));
+        var other=FakePlayerFactory.get(w,new GameProfile(UUID.randomUUID(),"OtherDriver"));
+        var car=EntityType.byString("superbwarfare:wheel_chair").orElseThrow().create(w);
+        var lead=UUID.randomUUID();
+        Vehicles.park(car,base.getCenter(),0);
+        captain.moveTo(car.position());
+        other.moveTo(car.position());
+        h.assertTrue(w.addFreshEntity(car),"vehicle spawn");
+        Squadron.assign(car,captain.getUUID(),lead,1,CrewAssignment.NONE);
+        h.assertTrue(!Squadron.assigned(car)&&!Departure.protectedSeat(car,other,true),"idle seat was locked");
+        var spec=new CrewAssignment(true,true,2,"  Viper  ","minecraft:iron_helmet");
+        var decoded=CrewAssignment.read(spec.write());
+        h.assertTrue(spec.equals(decoded)&&decoded.call(1).equals("Viper"),"crew load");
+        Squadron.assign(car,captain.getUUID(),lead,1,decoded);
+        h.assertTrue(Departure.protectedSeat(car,other,true)&&!other.startRiding(car,true),"AI seat stolen");
+        other.setShiftKeyDown(true);
+        h.assertTrue(!Squadron.takeover(other,car)&&Squadron.assigned(car),"unauthorized takeover");
+        var wing=Squadron.flight(car);
+        h.assertTrue(wing!=null&&wing.deploy()&&wing.pilot.getVehicle()==car,"AI did not mount");
+        h.assertTrue(wing.plan.getInt("order")==Squadron.COVER,"stale order in hangar assignment");
+        var enemy=EntityType.HUSK.create(w);
+        enemy.moveTo(car.position().add(53,0,0));
+        h.assertTrue(wing.priority(enemy,captain,Squadron.HUNT)==3,"failed to hunt");
+        h.assertTrue(wing.priority(enemy,captain,Squadron.SCREEN)==0,"ignored screen order");
+        captain.setLastHurtMob(enemy);
+        h.assertTrue(wing.priority(enemy,captain,Squadron.SCREEN)==5,"no focus fire");
+        enemy.setTarget(captain);
+        h.assertTrue(wing.priority(enemy,captain,Squadron.SCREEN)>=6,"no cover");
+        h.assertTrue(wing.priority(other,captain,Squadron.HUNT)==0,"friendly target");
+        Squadron.cancel(car);
+        h.assertTrue(!Squadron.assigned(car)&&!car.isVehicle()&&other.startRiding(car,true),"release did not clear seat");
+        other.stopRiding();car.discard();enemy.discard();h.succeed();
+    }
+    @GameTest(template="pad")
+    public static void workshopAllocation(GameTestHelper h){
+        var flexible=new Workshop.Material(Ingredient.of(Items.IRON_INGOT,Items.COPPER_INGOT),4);
+        var exact=new Workshop.Material(Ingredient.of(Items.IRON_INGOT),2);
+        var bag=List.of(new ItemStack(Items.IRON_INGOT,3),new ItemStack(Items.COPPER_INGOT,3),new ItemStack(Items.DIAMOND));
+        for(var bill:List.of(List.of(flexible,exact),List.of(exact,flexible))){
+            int[] debit=Workshop.allocateMaterials(bag,bill);
+            h.assertTrue(Arrays.equals(debit,new int[]{3,3,0}),"tag allocation "+Arrays.toString(debit));
+            h.assertTrue(Workshop.allocateMaterials(bag.subList(0,1),bill)==null,"charged one stack twice");
+        }
+        h.assertTrue(bag.get(0).getCount()==3&&bag.get(1).getCount()==3,"mutating material preview");
+        h.succeed();
+    }
+    @GameTest(template="pad")
+    public static void dispatchTransaction(GameTestHelper h){
+        int[] slots={53,1,-1,0};
+        var pilot=new CrewAssignment(true,true,2,"Echo 02","minecraft:diamond_helmet");
+        CrewAssignment[] pilots={pilot,pilot,pilot,CrewAssignment.NONE};
+        var plan=DispatchPlan.of(slots,pilots,true);
+        var convoy=DispatchPlan.of(slots,pilots,false);
+        slots[1]=8;
+        h.assertTrue(!plan.get(0).pilot().enabled()&&!plan.get(2).pilot().enabled(),"invalid flight crew");
+        h.assertTrue(plan.get(1).slot()==1&&plan.get(1).pilot().helmet().equals("minecraft:diamond_helmet"),"draft overwritten");
+        h.assertTrue(convoy.positions().stream().noneMatch(row->row.pilot().enabled()),"crew assigned to empty tow");
+        var base=h.absolutePos(BlockPos.ZERO);
+        for(var packet:List.of(new Action(base,99,Action.SAVE,0,0,0,plan),new Action(base,100,Action.LAUNCH,0,0,0,convoy),
+                Action.request(base,101,Action.ASSEMBLE,"ywzj_vehicle:example"),Action.request(base,102,Action.TRACK,"disc"))){
+            var buf=new FriendlyByteBuf(Unpooled.buffer());
+            try{
+                packet.encode(buf);
+                h.assertTrue(Action.decode(buf).equals(packet)&&buf.readableBytes()==0,"action codec "+packet.op());
+            }finally{buf.release();}
+        }
+        boolean rejected=false;
+        try{new Action(base,99,Action.SAVE,0,0,0);}catch(IllegalArgumentException ex){rejected=true;}
+        h.assertTrue(rejected,"empty save payload accepted");
+        h.succeed();
+    }
+    @GameTest(template="pad")
+    public static void terminalStorage(GameTestHelper h){
+        var w=h.getLevel();
+        var pos=new BlockPos(1,1,1);
+        h.setBlock(pos,Sortie.BLOCK.get());
+        var t=(Terminal)h.getBlockEntity(pos);
+        var p=FakePlayerFactory.get(w,new GameProfile(UUID.randomUUID(),"DeckUser"));
+        p.moveTo(t.getBlockPos().getCenter());
+        t.setup(p,Direction.SOUTH);
+        var inv=p.getInventory();
+        inv.clearContent();
+        var rack=((Hangar)t).menu(1,inv,false);
+        var deck=((Hangar)t).menu(2,inv,true);
+        var disc=new ItemStack(Items.MUSIC_DISC_CAT);
+        var stone=new ItemStack(Items.STONE,12);
+        inv.setItem(0,stone);inv.setItem(9,disc);
+        h.assertTrue(rack.slots.size()==90&&deck.slots.size()==37,"menu layouts");
+        h.assertTrue(rack.quickMoveStack(p,54).isEmpty()&&inv.getItem(9)==disc,"CD moved into a vehicle slot");
+        rack.clicked(1,0,ClickType.SWAP,p);
+        h.assertTrue(rack.getSlot(1).getItem().isEmpty()&&inv.getItem(0).getCount()==12,"number key bypass");
+        rack.setCarried(stone.copy());
+        rack.clicked(2,0,ClickType.PICKUP,p);
+        h.assertTrue(!rack.getSlot(2).hasItem()&&rack.getCarried().getCount()==12,"mouse bypass");
+        rack.clicked(-999,0,ClickType.QUICK_CRAFT,p);
+        rack.clicked(3,1,ClickType.QUICK_CRAFT,p);
+        rack.clicked(4,1,ClickType.QUICK_CRAFT,p);
+        rack.clicked(-999,2,ClickType.QUICK_CRAFT,p);
+        h.assertTrue(!rack.getSlot(3).hasItem()&&!rack.getSlot(4).hasItem()&&rack.getCarried().getCount()==12,"drag bypass");
+        rack.setCarried(ItemStack.EMPTY);
+        rack.getSlot(0).set(stone.copy());
+        h.assertTrue(!rack.getSlot(0).hasItem(),"direct write bypass");
+        var chassis=EntityType.byString("superbwarfare:wheel_chair").orElseThrow().create(w);
+        var item=Vehicles.pack(chassis);
+        var boxType=item.getItem();
+        inv.setItem(10,item);
+        h.assertTrue(!deck.getSlot(0).mayPlace(item)&&!deck.getSlot(0).mayPlace(stone),"jukebox filter");
+        h.assertTrue(!rack.quickMoveStack(p,55).isEmpty()&&rack.getSlot(0).hasItem()&&inv.getItem(10).isEmpty(),"vehicle insertion");
+        h.assertTrue(!deck.quickMoveStack(p,1).isEmpty()&&deck.getSlot(0).getItem().is(Items.MUSIC_DISC_CAT)&&inv.getItem(9).isEmpty(),"disc insertion");
+        var second=new Terminal(t.getBlockPos(),t.getBlockState());second.setLevel(w);
+        second.load(t.saveWithFullMetadata());
+        var next=((Hangar)second).menu(3,inv,true);
+        h.assertTrue(next.getSlot(0).getItem().is(Items.MUSIC_DISC_CAT)&&second.snapshot(true).contains("item0"),"independent reload");
+        h.assertTrue(!second.snapshot(false).contains("Items")&&!second.snapshot(false).contains("turntable"),"disc leaked");
+        h.assertTrue(second.snapshot(false).contains("playback"),"nearby disc cue missing");
+        h.assertTrue(!deck.quickMoveStack(p,0).isEmpty()&&!deck.getSlot(0).hasItem()&&rack.getSlot(0).hasItem(),"disc removal");
+        h.assertTrue(!rack.quickMoveStack(p,0).isEmpty()&&!rack.getSlot(0).hasItem(),"vehicle removal");
+        h.assertTrue(inv.countItem(Items.MUSIC_DISC_CAT)==1&&inv.countItem(boxType)==1&&inv.countItem(Items.STONE)==12,"inventory conservation");
         h.succeed();
     }
 }

@@ -14,6 +14,7 @@ public final class Settings {
         Path file=FOLDER.resolve("settings.properties");
         try{
             Files.createDirectories(FOLDER.resolve("music"));
+            for(String key:new String[]{"skins","emblems","radio"})Files.createDirectories(FOLDER.resolve(key));
             if(Files.isRegularFile(file))try(Reader r=Files.newBufferedReader(file)){config.load(r);}
             vehiclePbr=Boolean.parseBoolean(value("hangar.vehiclePbr","true"));
             chatter=Boolean.parseBoolean(value("hangar.chatter","true"));

@@ -1,6 +1,7 @@
 package com.kltyton.sortie.hangar;
 
 import com.kltyton.interactiveanimation.api.Bindings;
+import com.kltyton.superbwarfareboarding.boarding.BoardingClips;
 import com.kltyton.interactiveanimation.api.InteractiveScenes;
 import com.kltyton.interactiveanimation.api.PlaybackOptions;
 import com.kltyton.interactiveanimation.api.SceneHandle;
@@ -72,7 +73,7 @@ public final class LimitlessBoarding {
         if(!run.live()){
             runs.remove(run.v.getUUID(),run);run.closeDoor();return false;
         }
-        RampService.begin(run.rider,run.v,run.entry,run.seat.y-run.entry.y,run.strides*10,run.length,run.exit);
+        RampService.begin(run.rider,run.v,run.entry,run.course==null?run.seat.y-run.entry.y:run.course.height(run.origin,run.entry),run.approachTicks,run.length,run.exit);
         return true;
     }
     public static void tick(MinecraftServer server){
@@ -105,6 +106,9 @@ public final class LimitlessBoarding {
             }
         }
         Vec3 seat=unit.worldSeatPosition();
+        if("ywzj_vehicle:j10c".equals(Vehicles.key(v))){
+            seat=new Vec3(seat.x,v.getY()+1.73,seat.z);
+        }
         DoorUnit door=null;
         for(var part:v.getPartUnits())if(part instanceof DoorUnit d&&d.getSeatUnitOfDoor()==unit){door=d;break;}
         if(door==null)door=v.getNearestDoorUnit(rider);
@@ -121,6 +125,11 @@ public final class LimitlessBoarding {
         if(candidate==null||candidate.distanceToSqr(origin)>36*36||candidate.subtract(origin).horizontalDistance()<.7)
             candidate=origin.add(forward.scale(seat.subtract(origin).dot(forward)))
                     .add(right.scale(side*(air?Math.min(width+.4,1.72):width+.56)));
+        var course=AccessCourse.find(Vehicles.key(v));
+        if(course!=null){
+            seat=course.seatAnchor(origin,seat);
+            candidate=course.foot(origin,seat,right,forward,side);
+        }
         Vec3 entry=null;
         for(int i=0;i<=8;i++){
             Vec3 pt=new Vec3(candidate.x,origin.y+1-i*.25,candidate.z);
@@ -132,7 +141,8 @@ public final class LimitlessBoarding {
         }
         if(entry==null||!exit&&rider.position().distanceToSqr(entry)>32*32)return null;
         String clip=plane?"cockpit":air||kind.equals("TANK")?"hatch":kind.equals("BOAT")?"deck":"cab";
-        int length=switch(clip){case "cockpit"->72;case "hatch"->exit?56:48;case "deck"->28;default->30;};
+        if(course!=null)clip=course.clip();
+        int length=switch(clip){case "mi28_door"->64;case "t90_hatch"->76;case "step"->24;case "cockpit"->72;case "hatch"->exit?56:48;case "deck"->28;default->30;};
         Vec3 start=rider.position();
         Vec3 corner=start;
         if(!exit&&!SceneCollision.canApproach(rider,start,entry)){
@@ -155,22 +165,27 @@ public final class LimitlessBoarding {
         final BooleanSupplier nativeMount;
         final boolean exit;
         final DoorUnit door;
+        final AccessCourse course;
         final boolean originallyOpen;
         final String clip;
         final Vec3 seat,entry,origin,initial,corner;
-        final int length,strides;
+        final int length,strides,approachTicks;
+        final boolean running;
         final long start;
         long segment;
         SceneHandle scene;
         boolean released,nativeCall,committed,success,walking;
         Run(AbstractVehicle v,ServerPlayer rider,BooleanSupplier mount,Vec3 seat,Vec3 entry,DoorUnit door,String clip,int length,Vec3 corner){
             this.v=v;this.rider=rider;nativeMount=mount;this.seat=seat;this.entry=entry;this.door=door;
+            course=AccessCourse.find(Vehicles.key(v));
             this.clip=clip;this.length=length;exit=mount==null;
             originallyOpen=door!=null&&door.isOn();
             start=v.level().getGameTime();origin=v.position();initial=rider.position();
             this.corner=corner;
             double distance=initial.distanceTo(corner)+corner.distanceTo(entry);
-            strides=exit||distance<.38?0:Mth.clamp(Mth.ceil(distance/2.65),1,12);
+            running=distance>3.2;
+            strides=exit||distance<.38?0:Mth.clamp((int)Math.round(distance/(running?2.65:1.80)),running?2:1,12);
+            approachTicks=strides*(running?10:12);
         }
         int elapsed(){return (int)(v.level().getGameTime()-start);}
         boolean live(){return scene!=null&&(scene.state()==SceneHandle.State.PLAYING||scene.state()==SceneHandle.State.APPROACHING);}
@@ -186,14 +201,26 @@ public final class LimitlessBoarding {
         private static double ease(double u){u=Mth.clamp(u,0,1);return u*u*(3-2*u);}
         SceneSubject.Frame frame(){
             double ticks=v.level().getGameTime()-segment;
-            double t=Mth.clamp(ticks/(walking?strides*10:length),0,1);
+            double t=Mth.clamp(ticks/(walking?approachTicks:length),0,1);
             Vec3 pos,dir;
             if(walking){
-                double s=t<.1?t*t*5:t>.9?.9-5*(1-t)*(1-t):t-.05;
-                double a=initial.distanceTo(corner),b=corner.distanceTo(entry),dist=(a+b)*s/.9;
+                double ramp=Math.min(.17,3./approachTicks);
+                double s=t<ramp?t*t/(2*ramp):t>1-ramp?1-ramp-(1-t)*(1-t)/(2*ramp):t-ramp/2;
+                double a=initial.distanceTo(corner),b=corner.distanceTo(entry),dist=(a+b)*s/(1-ramp);
                 pos=dist<a?initial.lerp(corner,dist/a):corner.lerp(entry,(dist-a)/Math.max(.0001,b));
                 dir=corner.subtract(initial).normalize().lerp(entry.subtract(corner).normalize(),a<.01?1:ease((dist-a+.68)/1.36));
             }else{
+                if(course!=null){
+                    Vec3 right=new Vec3(1,0,0).yRot(-v.getYRot()*Mth.DEG_TO_RAD);
+                    Vec3 foot=!exit&&strides==0?initial:entry;
+                    pos=course.point(origin,seat,foot,right,exit,t);
+                    float inward=v.getYRot()+(foot.subtract(origin).dot(right)>0?90:-90);
+                    boolean high=clip.equals("cockpit")||clip.equals("t90_hatch");
+                    double face=exit?1-ease((t-.16)/(high?.19:.26)):ease((t-(high?.64:.35))/(high?.16:.34));
+                    float yaw=Mth.rotLerp((float)face,inward,v.getYRot());
+                    if(exit&&!high)yaw=Mth.rotLerp((float)ease((t-.55)/.36),yaw,inward+150);
+                    return new SceneSubject.Frame(pos,yaw);
+                }
                 double f=exit?1-ease((t-.16)/.79):ease(t/.89);
                 Vec3 from=!exit&&strides==0?initial:entry;
                 double up=clip.equals("cockpit")||clip.equals("hatch")?.74:.36;
@@ -212,7 +239,7 @@ public final class LimitlessBoarding {
             var subject=new SceneSubject(v.level(),this::frame,this::valid,v,0,false,()->{},()->{});
             var bindings=Bindings.named(Map.of(exit?"superbwarfare_boarding_exit_rider":"superbwarfare_boarding_rider",rider));
             String file=walk?"boarding_approach":exit?"dismount":"boarding";
-            String name=walk?"animation.boarding.run_"+strides:"animation."+file+"."+clip;
+            String name=walk?(running?"animation.boarding.run_":"animation.boarding.walk_")+strides:"animation."+file+"."+clip;
             var options=PlaybackOptions.DEFAULT.camera(PlaybackOptions.CameraMode.VANILLA).markers(marker->{
                 switch(marker.instruction()){
                     case "enter" -> {marker.playback().cancel();play(false);}
@@ -224,7 +251,8 @@ public final class LimitlessBoarding {
                     default -> {}
                 }
             });
-            scene=InteractiveScenes.play(subject,new SceneId(FILE+file+".animation.json",name),bindings,options);
+            String path=FILE+file+".animation.json";
+            scene=InteractiveScenes.play(subject,walk?new SceneId(path,name):BoardingClips.select(v,path,name),bindings,options);
         }
         void skip(){if(live())scene.cancel();commit();closeDoor();}
         boolean commit(){

@@ -12,7 +12,7 @@ public final class VehicleMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String target, String mixin) {
         String dependency;
-        if(mixin.endsWith(".LimitlessBoardingMixin")){
+        if(mixin.startsWith("com.kltyton.sortie.compat.lumenfx.Limitless")){
             dependency="org.ywzj.vehicle.api.YwzjVehicleAPI";
         }else if(mixin.startsWith("com.kltyton.superbwarfareboarding.mixin.")){
             dependency="com.atsuishio.superbwarfare.entity.vehicle.base.VehicleEntity";

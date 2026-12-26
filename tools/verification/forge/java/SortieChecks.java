@@ -28,6 +28,7 @@ public class SortieChecks {
       var profile=VehicleGeometry.profile(v);
       h.assertTrue(profile.halfLength()>0&&profile.halfWidth()>0&&profile.height()>0,key);
       var item=ContainerBlockItem.createInstance(v);
+      h.assertTrue(Vehicles.accepts(item,h.getLevel()),"rack rejected "+key);
       var clone=Vehicles.create(h.getLevel(),Vehicles.box(item),h.absolutePos(BlockPos.ZERO),berth());
       h.assertTrue(clone!=null&&clone.getType()==v.getType(),"container "+key);
       count++;

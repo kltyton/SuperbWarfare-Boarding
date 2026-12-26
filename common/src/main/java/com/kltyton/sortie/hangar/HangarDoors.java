@@ -33,6 +33,7 @@ public final class HangarDoors {
         return t*t*(3-2*t);
     }
     void configure(Direction face){heading=face;inspect=0;}
+
     private boolean rails(Direction face){
         var level=home.getLevel();
         for(int z:new int[]{-3,35}){

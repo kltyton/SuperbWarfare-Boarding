@@ -21,10 +21,10 @@ public final class Network {
     }
     public static void register(IEventBus bus){bus.addListener(Network::registerPackets);}
     private static void registerPackets(RegisterPayloadHandlersEvent e){
-        var r=e.registrar("1");
+        var r=e.registrar("2");
         r.playToServer(Intent.ID, StreamCodec.<RegistryFriendlyByteBuf,Intent>of((b,i)->{
-            var a=i.action; b.writeBlockPos(a.center()); b.writeLong(a.version()); b.writeInt(a.op()); b.writeInt(a.a()); b.writeInt(a.b()); b.writeInt(a.c());
-        },b->new Intent(new Action(b.readBlockPos(),b.readLong(),b.readInt(),b.readInt(),b.readInt(),b.readInt()))),
+            var a=i.action; a.encode(b);
+        },b->new Intent(Action.decode(b))),
                 (i,c)->c.enqueueWork(()->Hangar.handle((ServerPlayer)c.player(),i.action)));
         r.playToClient(State.ID, StreamCodec.<RegistryFriendlyByteBuf,State>of((b,s)->b.writeNbt(s.n),b->new State(b.readNbt())),
                 (s,c)->c.enqueueWork(()->ClientHooks.receive(s.n)));

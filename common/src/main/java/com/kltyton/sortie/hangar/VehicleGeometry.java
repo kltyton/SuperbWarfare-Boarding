@@ -6,6 +6,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -47,6 +48,18 @@ public final class VehicleGeometry {
         double angle=Math.toRadians(yaw),cos=Math.abs(Math.cos(angle)),sin=Math.abs(Math.sin(angle));
         double x=w*cos+d*sin,z=d*cos+w*sin;
         return new AABB(center.x-x,center.y+.05,center.z-z,center.x+x,center.y+p.height,center.z+z);
+    }
+    /** Limitless suspension may put the entity origin inside its supporting slab.
+     * Clip only the tyre contact patch against the current support, never the next wall. */
+    static AABB runningBounds(Entity v,Vec3 at){
+        var box=bounds(v,at);
+        if(!Vehicles.limitless(v)||"BOAT".equals(Vehicles.kind(v)))return box;
+        BlockPos base=BlockPos.containing(v.position().add(0,-.015,0));
+        var shape=v.level().getBlockState(base).getCollisionShape(v.level(),base);
+        if(shape.isEmpty())return box;
+        double deck=base.getY()+shape.max(Direction.Axis.Y);
+        if(deck<=v.getY()||deck-v.getY()>.46||deck+.03>=box.maxY)return box;
+        return new AABB(box.minX,Math.max(box.minY,deck+.03),box.minZ,box.maxX,box.maxY,box.maxZ);
     }
     static AABB parkedBounds(Entity vehicle,Berth berth,BlockPos center){
         return bounds(vehicle,berth.at(center),berth.facing.toYRot());

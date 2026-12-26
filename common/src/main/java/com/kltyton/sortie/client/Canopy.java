@@ -22,13 +22,28 @@ import org.joml.Quaternionf;
 /** Optional curved glazing. Only the selected resource pack supplies sections. */
 public final class Canopy {
     private static final Map<Entity,Float> openings=new WeakHashMap<>();
+    // Only render-only apron clones are registered here. A normal parked
+    // preview never inherits a boarding or standby pose from a shared mesh.
+    private static final Map<Entity,Float> apronHoods=new WeakHashMap<>();
+    static void apron(Entity v,float amount){
+        if(amount>0)apronHoods.put(v,amount);
+        else apronHoods.remove(v);
+    }
+    public static float apronAmount(Entity v){return apronHoods.getOrDefault(v,0f);}
     public static void opening(Entity v,double degrees){openings.put(v,(float)Math.toRadians(degrees));}
     private static final Minecraft MC=Minecraft.getInstance();
     private static final List<Draw> queue=new ArrayList<>();
     private static final Map<Entity,Probe> probes=new WeakHashMap<>();
     private record Draw(Entity vehicle,Shell shell,float partial,boolean preview){}
     private record Vertex(Vec3 at,Vec3 normal){}
-    private record Section(double z,double sill,double crown,double width){}
+    private record Section(double z,double sill,double crown,double width,double rake){}
+    private record Joint(double y,double z,double arch){}
+    // Coordinates in the rendered vehicle basis. The forward windshield
+    // stays on the fuselage, sharing the seal with the movable hood at rest.
+    private static final Map<String,Joint> JOINTS=Map.of(
+        "superbwarfare:j_16",new Joint(57.5/16,48.2/16,6.363),
+        "superbwarfare:a_10a",new Joint(44.5/16,37.4/16,54.5/16),
+        "ywzj_vehicle:j10c",new Joint(47.2/16,(47.7+4.5)/16,5.18));
     private static Map<String,Shell> glass=Map.of();
     static boolean enabled(){return !glass.isEmpty();}
     static boolean covers(String key){return glass.containsKey(key);}
@@ -50,7 +65,7 @@ public final class Canopy {
                         throw new IllegalArgumentException("Invalid canopy section for "+entry.getKey());
                     last=s.z;
                 }
-                loaded.put(entry.getKey(),new Shell(sections));
+                loaded.put(entry.getKey(),new Shell(JOINTS.get(entry.getKey()),sections));
             }
             glass=Map.copyOf(loaded);
             LogUtils.getLogger().info("Sortie rounded canopies loaded for {}",glass.keySet());
@@ -62,8 +77,19 @@ public final class Canopy {
     private static final class Shell {
         final Vertex[] mesh;
         final Vec3 center,hinge;
-        Shell(Section... sections){
-            hinge=new Vec3(0,sections[0].sill,sections[0].z);
+        final Shell windshield;
+        Shell(Joint joint,Section... sections){
+            hinge=joint==null?null:new Vec3(0,joint.y,joint.z);
+            Shell front=null;
+            if(joint!=null){
+                for(int i=1;i<sections.length-1;i++){
+                    if(Math.abs(sections[i].z-joint.arch)>.10)continue;
+                    front=new Shell(null,Arrays.copyOfRange(sections,i,sections.length));
+                    sections=Arrays.copyOf(sections,i+1);
+                    break;
+                }
+            }
+            windshield=front;
             center=new Vec3(0,sections[sections.length/2].crown,(sections[0].z+sections[sections.length-1].z)*.5);
             mesh=new Vertex[sections.length*(ARC+1)];
             for(int j=0;j<sections.length;j++)for(int i=0;i<=ARC;i++){
@@ -76,7 +102,7 @@ public final class Canopy {
             }
         }
         private static Vec3 point(Section s,double theta){
-            return new Vec3(s.width*Math.sin(theta),s.sill+(s.crown-s.sill)*Math.cos(theta),s.z);
+            return new Vec3(s.width*Math.sin(theta),s.sill+(s.crown-s.sill)*Math.cos(theta),s.z-s.rake*(1-Math.cos(theta)));
         }
     }
     // Directional samples of the surrounding blocks and real sky visibility.
@@ -153,10 +179,11 @@ public final class Canopy {
         double pivot=Vehicles.pivot(v);
         float pitch=Vehicles.pitch(v,t),yaw=v.getViewYRot(t),roll=Vehicles.roll(v,t);
         var turn=new Quaternionf().rotationYXZ(-yaw*Mth.DEG_TO_RAD,pitch*Mth.DEG_TO_RAD,roll*Mth.DEG_TO_RAD);
-        Vec3 origin=(draw.preview?v.position():v.getPosition(t)).add(0,pivot,0)
+        Vec3 origin=(draw.preview?v.position():FlightDirector.position(v,t).add(FlightDirector.correction(v,t))).add(0,pivot,0)
                 .subtract(transform(turn,new Vec3(0,pivot,0)));
-        Float angle=draw.preview?null:openings.remove(v);
-        if(!draw.preview&&angle==null&&!Vehicles.superb(v))angle=ServiceCrew.opening(v,t);
+        if(draw.shell.windshield!=null)
+            paint(new Draw(v,draw.shell.windshield,t,draw.preview),pose,source,camera);
+        Float angle=draw.shell.hinge==null||draw.preview&&apronAmount(v)==0?null:openings.remove(v);
         if(angle!=null&&angle>.0001f){
             Vec3 hinge=draw.shell.hinge;
             origin=origin.add(transform(turn,hinge));

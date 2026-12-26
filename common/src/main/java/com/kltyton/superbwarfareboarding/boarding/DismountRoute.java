@@ -269,6 +269,10 @@ final class DismountRoute {
                     : exitYaw;
             float closeYaw = Mth.rotLerp((float) smooth((t - 0.28) / 0.12), startYaw, towardHatch);
             float walkYaw = Mth.rotLerp((float) smooth((t - 0.52) / 0.12), closeYaw, travel);
+            if (profile == BoardingProfile.COCKPIT || profile == BoardingProfile.JU87_COCKPIT) {
+                float rail = Mth.rotLerp((float) smooth((t - .57) / .11), walkYaw, exitYaw + 180);
+                return new SceneSubject.Frame(point, Mth.rotLerp((float) smooth((t - .92) / .08), rail, exitYaw));
+            }
             float dropYaw = Mth.rotLerp((float) smooth((t - 0.74) / 0.12), walkYaw, exitYaw);
             return new SceneSubject.Frame(point, dropYaw);
         }

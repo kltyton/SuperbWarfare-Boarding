@@ -23,5 +23,6 @@ final class CloudDisc extends NetMusicSound {
             return new CloudDisc(uri.toURL(),info.songTime,gain);
         }catch(IllegalArgumentException|MalformedURLException bad){return null;}
     }
+    static void level(SoundInstance sound,float volume){if(sound instanceof CloudDisc cloud)cloud.volume=volume;}
     @Override public void tick(){if(--remaining<=0)stop();}
 }

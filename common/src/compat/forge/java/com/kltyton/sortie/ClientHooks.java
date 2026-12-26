@@ -1,5 +1,7 @@
 package com.kltyton.sortie;
 
+import com.kltyton.sortie.client.TerminalScreen;
+
 import com.kltyton.sortie.client.*;
 import com.kltyton.sortie.voice.RadioHud;
 import net.minecraftforge.client.event.*;
@@ -22,21 +24,26 @@ public final class ClientHooks {
         batch.vertex(matrix,x,y,z).color(argb).endVertex();
     }
     public static void install(IEventBus mod,IEventBus bus){
+        mod.addListener((net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event)->event.enqueueWork(()->{
+            net.minecraft.client.gui.screens.MenuScreens.register(Sortie.STORE.get(),TerminalScreen::new);
+            net.minecraft.client.gui.screens.MenuScreens.register(Sortie.DECK.get(),TerminalScreen::new);
+        }));
         mod.addListener(ClientHooks::keys);
-        mod.addListener(ClientHooks::retiredPilot);
+        mod.addListener(ClientHooks::pilotRenderer);
         bus.addListener(ClientHooks::hideCrewName);
         mod.addListener(ClientHooks::livery);
         mod.addListener(ClientHooks::glass);
         bus.addListener(ClientHooks::render);
         bus.addListener(ClientHooks::hideOperator);
         bus.addListener(ClientHooks::hud);
+        bus.addListener(ClientHooks::filmHud);
         bus.addListener(ClientHooks::tick);
         bus.addListener(ClientHooks::click);
         bus.addListener(ClientHooks::lens);
         bus.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST, ClientHooks::mountedView);
     }
-    private static void retiredPilot(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers e){
-        e.registerEntityRenderer(Sortie.RETIRED_PILOT.get(),net.minecraft.client.renderer.entity.NoopRenderer::new);
+    private static void pilotRenderer(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers e){
+        e.registerEntityRenderer(Sortie.PILOT.get(),com.kltyton.sortie.client.PilotRenderer::new);
     }
     private static void hideCrewName(net.minecraftforge.client.event.RenderNameTagEvent e){
         if(e.getEntity() instanceof Actor)
@@ -61,10 +68,27 @@ public final class ClientHooks {
             accept.accept(java.util.Objects.requireNonNull(pack,"Missing pack metadata for "+directory));
         });
     }
+    private static void filmHud(RenderGuiEvent.Pre e){
+        if(net.minecraft.client.Minecraft.getInstance().screen instanceof com.kltyton.sortie.client.CockpitScreen){
+            e.setCanceled(true);
+            return;
+        }
+        if(!FlightDirector.running())return;
+        e.setCanceled(true);
+        FlightDirector.render(e.getGuiGraphics());
+    }
     private static void lens(ViewportEvent.ComputeFov e){
+        if(FlightDirector.running()){e.setFOV(FlightDirector.lens());return;}
         if(Minecraft.getInstance().screen instanceof HangarScreen h)e.setFOV(h.lens());
     }
     private static void mountedView(ViewportEvent.ComputeCameraAngles e){
+        var frame=FlightDirector.frame((float)e.getPartialTick());
+        if(frame!=null){
+            var pos=frame.eye();
+            e.getCamera().setPosition(pos.x,pos.y,pos.z);
+            e.setYaw(frame.yaw());e.setPitch(frame.pitch());e.setRoll(frame.roll());
+            return;
+        }
         var mc=Minecraft.getInstance();
         var view=mc.getCameraEntity();
         if(!(mc.screen instanceof HangarScreen h)||!h.ownsCamera(view)||!mc.player.isPassenger())return;

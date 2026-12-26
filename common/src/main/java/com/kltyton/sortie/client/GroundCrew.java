@@ -5,6 +5,8 @@ import com.kltyton.sortie.hangar.Vehicles;
 
 
 import com.kltyton.sortie.Settings;
+import com.kltyton.sortie.hangar.CrewAssignment;
+import com.kltyton.sortie.voice.RadioHud;
 import com.kltyton.sortie.hangar.VehicleGeometry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.*;
@@ -40,7 +42,19 @@ public final class GroundCrew {
     }
     static void fx(String name,float gain){play(name,gain,false,false);}
     private static final java.util.List<String> LANGUAGES=java.util.List.of("auto","zh","en","ja","off");
-    private static String preference="auto";
+    private static String preference=readLanguage();
+    private static String readLanguage(){
+        var file=Settings.FOLDER.resolve("player.properties");
+        if(java.nio.file.Files.isRegularFile(file))try(var in=java.nio.file.Files.newBufferedReader(file)){
+            var options=new java.util.Properties();
+            options.load(in);
+            String voice=options.getProperty("crewVoice","auto");
+            if(LANGUAGES.contains(voice))return voice;
+        }catch(java.io.IOException|IllegalArgumentException e){
+            org.slf4j.LoggerFactory.getLogger("sortie").warn("Reading voice preference",e);
+        }
+        return "auto";
+    }
     static void language(String code){preference=LANGUAGES.contains(code)?code:"auto";}
     static String preference(){return preference;}
     static void nextLanguage(int step){
@@ -54,6 +68,29 @@ public final class GroundCrew {
     }
     static void pump(){
         if(!calls.isEmpty()&&(voice==null||!MC.getSoundManager().isActive(voice)))say(calls.removeFirst());
+    }
+    private static Clip squadVoice,intro;
+    static void stopIntro(){RadioHud.stop(intro);stop(intro);intro=null;}
+    static void intro(int position,CrewAssignment crew,boolean choosing){
+        stopIntro();
+        if(!Settings.chatter||preference.equals("off")||Settings.groundVolume==0)return;
+        calls.clear();stop(voice);voice=null;line=-1;
+        String code=MC.getLanguageManager().getSelected();
+        String lang=preference.equals("auto")?(code.startsWith("zh_")?"zh":code.startsWith("ja_")?"ja":"en"):preference;
+        intro=play("meet_"+(crew.slim()?"slim_":"wide_")+lang+"_"+(position-1+(choosing?3:0)),.94f,false,true);
+        RadioHud.speak(crew,position,intro);
+    }
+    static void wing(net.minecraft.nbt.CompoundTag packet){
+        if(!Settings.chatter||preference.equals("off")||MC.player==null)return;
+        int id=packet.getInt("wingLine");
+        if(id<0||id>=16)return;
+        String code=MC.getLanguageManager().getSelected();
+        String lang=preference.equals("auto")?(code.startsWith("zh_")?"zh":code.startsWith("ja_")?"ja":"en"):preference;
+        stop(squadVoice);
+        squadVoice=play("wing_"+(packet.getBoolean("slim")?"slim_":"wide_")+lang+"_"+id,.94f,false,true);
+        RadioHud.speak(CrewAssignment.read(packet.getCompound("speaker")),packet.getInt("bay"),squadVoice);
+        MC.player.displayClientMessage(net.minecraft.network.chat.Component.literal(packet.getString("call")+"   /   ")
+                .append(net.minecraft.network.chat.Component.translatable("sortie.wing.line"+id)),true);
     }
     static void say(int id){
         if(preference.equals("off")||!Settings.chatter||Settings.groundVolume==0||id==line&&voice!=null&&MC.getSoundManager().isActive(voice))return;
@@ -91,7 +128,7 @@ public final class GroundCrew {
             if(phase%277==145)fx("impact",.19f);
         }
         if(page==1&&phase==2)fx("cart",.29f);
-        if(page==2&&phase==19)say(3);
+
         if(page==2&&phase==74)fx("boots",.37f);
         if(page==3&&phase==18)say(4);
     }

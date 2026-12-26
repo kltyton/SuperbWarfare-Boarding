@@ -23,6 +23,7 @@ final class MountMotion {
         WALK,
         /** Hugging exterior climb: rises cleanly along the model edge onto the surface without floating away. */
         CLIMB_UP,
+        RAIL,
         /** Crisp gravity drop off an elevated fender/wing (dy > 0.80) with ZERO upward levitation. */
         JUMP_DOWN,
         /** Center over hatch/cockpit horizontally, then drop straight into seat. */
@@ -353,11 +354,11 @@ final class MountMotion {
                 Vec3 besideCockpit = new Vec3(shoulderX, deckTopY, besideZ);
                 return new MountMotion(List.of(
                         new Contact(0.00, start, MotionMode.SMOOTH),
-                        new Contact(0.06, atEdge, MotionMode.WALK),
-                        new Contact(0.33, midStep, MotionMode.CLIMB_UP),
-                        new Contact(0.41, upperStep, midStep.y + 0.30 < upperStep.y ? MotionMode.CLIMB_UP : MotionMode.WALK),
-                        new Contact(0.494, midDeck, MotionMode.WALK),
-                        new Contact(0.592, besideCockpit, MotionMode.WALK),
+                        new Contact(0.04, atEdge, MotionMode.WALK),
+                        new Contact(0.39, midStep, MotionMode.RAIL),
+                        new Contact(0.465, upperStep, MotionMode.WALK),
+                        new Contact(0.535, midDeck, MotionMode.WALK),
+                        new Contact(0.608, besideCockpit, MotionMode.WALK),
                         new Contact(0.68, besideCockpit, MotionMode.SMOOTH),
                         new Contact(0.77, overRim, MotionMode.CLIMB_UP),
                         new Contact(0.88, destination, MotionMode.DROP_IN),
@@ -622,9 +623,9 @@ final class MountMotion {
                         new Contact(0.28, rim, MotionMode.CLIMB_UP),
                         new Contact(0.38, besideCockpit, MotionMode.WALK),
                         new Contact(0.52, besideCockpit, MotionMode.SMOOTH),   // facing canopy, physically closes it!
-                        new Contact(0.64, midDeck, MotionMode.WALK),
-                        new Contact(0.76, wingEdge, MotionMode.WALK),
-                        new Contact(0.89, landing, MotionMode.JUMP_DOWN),      // clears wing/LERX lip first, then drops!
+                        new Contact(0.593, midDeck, MotionMode.WALK),
+                        new Contact(0.665, wingEdge, MotionMode.WALK),
+                        new Contact(0.936, landing, MotionMode.RAIL),
                         new Contact(1.00, landing, MotionMode.SMOOTH)));
             }
 
@@ -897,6 +898,15 @@ final class MountMotion {
             case WALK -> {
                 double s = u + 0.06 * Math.sin(u * Math.PI * 2.0) / (Math.PI * 2.0);
                 yield a.lerp(b, Mth.clamp(s, 0, 1));
+            }
+            case RAIL -> {
+                Vec3 foot = a.y < b.y ? a : b;
+                Vec3 top = a.y < b.y ? b : a;
+                double f = a.y < b.y ? u : 1.0 - u;
+                double lift = f * .68 + smooth(f) * .32;
+                double transfer = .10 * smooth(f * 5) + .19 * lift + .71 * smooth((f - .79) / .21);
+                yield new Vec3(Mth.lerp(transfer, foot.x, top.x), Mth.lerp(lift, foot.y, top.y),
+                        Mth.lerp(transfer, foot.z, top.z));
             }
             case CLIMB_UP -> {
                 // Smooth vertical-first vault with zero abrupt launch velocity:

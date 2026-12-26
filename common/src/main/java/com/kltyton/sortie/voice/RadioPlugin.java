@@ -10,8 +10,17 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class RadioPlugin implements VoicechatPlugin {
     @Override public String getPluginId(){return "sortie";}
     @Override public void registerEvents(EventRegistration events){
+        events.registerEvent(MergeClientSoundEvent.class,RadioPlugin::merge);
         events.registerEvent(ClientReceiveSoundEvent.EntitySound.class, RadioPlugin::receive);
         events.registerEvent(ClientReceiveSoundEvent.StaticSound.class, RadioPlugin::receive);
+    }
+    private static void merge(MergeClientSoundEvent event){
+        var api=event.getVoicechat();
+        boolean publicChannel=!api.isDisabled()&&!api.isDisconnected()&&!api.isMuted()&&api.getGroup()==null;
+        RadioFeed.online(publicChannel);
+        if(!publicChannel)return;
+        var sound=RadioFeed.next();
+        if(sound!=null)event.mergeAudio(sound);
     }
     private static void receive(ClientReceiveSoundEvent e){
         if(e.getVoicechat().isDisabled()||e.getVoicechat().isDisconnected())return;

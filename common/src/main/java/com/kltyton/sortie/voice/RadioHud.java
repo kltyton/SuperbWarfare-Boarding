@@ -2,6 +2,11 @@ package com.kltyton.sortie.voice;
 
 import com.kltyton.sortie.*;
 import com.kltyton.sortie.client.Actor;
+import com.kltyton.sortie.client.Pilot;
+import com.kltyton.sortie.client.HangarScreen;
+import com.kltyton.sortie.hangar.CrewAssignment;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import com.mojang.authlib.GameProfile;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -10,11 +15,24 @@ import net.minecraft.util.Mth;
 public final class RadioHud {
     private static final Map<UUID,Actor> models=new HashMap<>();
     private static final List<UUID> speakers=new ArrayList<>();
+    private record Transmission(Pilot actor,String name,SoundInstance sound,long start){}
+    private static Transmission wing;
+    public static void speak(CrewAssignment crew,int seat,SoundInstance sound){
+        var mc=Minecraft.getInstance();
+        if(mc.level==null||sound==null||!crew.enabled())return;
+        var profile=new GameProfile(new UUID(0x416972626f726e65L,seat+1),"Wing0"+(seat+1));
+        wing=new Transmission(new Pilot(mc.level,profile,crew),crew.call(seat),sound,System.nanoTime());
+    }
+    public static void stop(SoundInstance sound){
+        if(wing!=null&&wing.sound==sound)wing=null;
+    }
     public static void tick(){
         var mc=Minecraft.getInstance();
         if(mc.level==null||mc.player==null||mc.getConnection()==null){
-            models.clear();speakers.clear();Signals.players=Map.of();Signals.channels.clear();return;
+            wing=null;models.clear();speakers.clear();Signals.players=Map.of();Signals.channels.clear();return;
         }
+        if(wing!=null&&(wing.actor.level()!=mc.level||System.nanoTime()-wing.start>180_000_000L
+                &&!mc.getSoundManager().isActive(wing.sound)))wing=null;
         var distances=new HashMap<UUID,Float>();
         for(var info:mc.getConnection().getOnlinePlayers()){
             UUID id=info.getProfile().getId();
@@ -32,18 +50,36 @@ public final class RadioHud {
         models.keySet().retainAll(speakers);
     }
     public static void render(GuiGraphics g){
+        if(!(Minecraft.getInstance().screen instanceof HangarScreen))overlay(g);
+    }
+    public static void overlay(GuiGraphics g){
         var mc=Minecraft.getInstance();
-        if(speakers.isEmpty()||!Settings.portrait||mc.level==null||mc.getConnection()==null)return;
-        for(int n=0;n<Math.min(4,speakers.size());n++){
-            UUID id=speakers.get(n);
-            var info=mc.getConnection().getPlayerInfo(id);
-            if(info==null)continue;
-            Actor actor=models.get(id);
-            if(actor==null||actor.level()!=mc.level){
-                actor=new Actor(mc.level,info.getProfile());actor.orient(157,171,-3);models.put(id,actor);
+        if(!Settings.portrait||mc.level==null||mc.getConnection()==null)return;
+        int offset=wing==null?0:1;
+        for(int n=0;n<Math.min(4,speakers.size()+offset);n++){
+            Actor actor;
+            String name;
+            UUID id;
+            float strength=0;
+            long last;
+            if(n<offset){
+                actor=wing.actor;name=wing.name;id=actor.getUUID();last=System.nanoTime();
+                double phase=(last-wing.start)*1e-8;
+                actor.orient(157,171+(float)Math.sin(phase*.72)*3,-3+(float)Math.sin(phase*1.9)*2);
+                if(Settings.distortion)strength=.1f;
+            }else{
+                id=speakers.get(n-offset);
+                var info=mc.getConnection().getPlayerInfo(id);
+                var channel=Signals.channels.get(id);
+                if(info==null||channel==null)continue;
+                last=channel.last;
+                name=info.getProfile().getName();
+                actor=models.get(id);
+                if(actor==null||actor.level()!=mc.level){
+                    actor=new Actor(mc.level,info.getProfile());actor.orient(157,171,-3);models.put(id,actor);
+                }
+                if(Settings.distortion)strength=Signals.range(Signals.players.getOrDefault(id,-1f));
             }
-            var channel=Signals.channels.get(id);
-            if(channel==null)continue;
             // Size in viewport proportions, independent of the GUI scale. Leave
             // room for the entire name and a row of secondary transmitters.
             int main=Math.max(22,Math.min(g.guiWidth()/10,Math.round(g.guiHeight()*.164f)));
@@ -52,7 +88,6 @@ public final class RadioHud {
             int x=g.guiWidth()-w-Math.max(5,g.guiWidth()/32);
             int y=Math.max(5,g.guiHeight()/16)+(n==0?0:Math.round(main*1.23f)+4+(n-1)*(Math.round(thumb*1.23f)+3));
             if(y+h>=g.guiHeight())break;
-            float strength=Settings.distortion?Signals.range(Signals.players.getOrDefault(id,-1f)):0;
             long t=System.nanoTime()/50_000_000L;
             var rng=new Random(t^id.hashCode());
             int strip=Math.max(5,Math.min(11,h/6));
@@ -87,14 +122,13 @@ public final class RadioHud {
                     int sweep=y+(int)(t%image);g.fill(x,sweep,x+w,sweep+1,0x5548ff98);
                 }
                 g.fill(x,y+image,x+w,y+h,0xff03251c);
-                String name=info.getProfile().getName();
                 float scale=Math.min((strip-1)/9f,(w-3f)/Math.max(1,mc.font.width(name)));
                 g.pose().pushPose();
                 g.pose().translate(x+(w-mc.font.width(name)*scale)*.5f,y+image+(strip-8*scale)*.5f,2);
                 g.pose().scale(scale,scale,1);
                 g.drawString(mc.font,name,0,0,0xffb2ffcc,false);
                 g.pose().popPose();
-                int fade=(int)Mth.clamp((System.nanoTime()-channel.last-310_000_000L)/1_000_000L,0L,240L);
+                int fade=(int)Mth.clamp((System.nanoTime()-last-310_000_000L)/1_000_000L,0L,240L);
                 if(fade>0)g.fill(x,y,x+w,y+h,(fade<<24)|0x031c13);
                 g.flush();
             }finally{g.pose().popPose();}

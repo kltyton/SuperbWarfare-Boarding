@@ -5,7 +5,6 @@ import com.kltyton.interactiveanimation.api.Bindings;
 import com.kltyton.interactiveanimation.api.InteractiveScenes;
 import com.kltyton.interactiveanimation.api.PlaybackOptions;
 import com.kltyton.interactiveanimation.api.SceneHandle;
-import com.kltyton.interactiveanimation.api.SceneId;
 import com.kltyton.interactiveanimation.api.SceneSubject;
 import java.util.HashMap;
 import java.util.Map;
@@ -48,7 +47,7 @@ public final class DismountScenes {
                 vehicle, 0, false, () -> run.started = true, run::stop);
         var options = PlaybackOptions.DEFAULT.camera(PlaybackOptions.CameraMode.VANILLA).markers(run::marker);
         var binding = Bindings.named(Map.of(RIDER, player));
-        run.scene = InteractiveScenes.play(subject, new SceneId(FILE, route.clip()), binding, options);
+        run.scene = InteractiveScenes.play(subject, BoardingClips.select(vehicle, FILE, route.clip()), binding, options);
         if (!run.started) return false;
         route.service();
         if (BoardingScenes.playing(run.scene)) {

@@ -1,6 +1,8 @@
 package com.kltyton.sortie;
 
 import com.kltyton.sortie.hangar.*;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraftforge.common.extensions.IForgeMenuType;
 import java.util.function.Supplier;
 import net.minecraft.world.entity.*;
 import net.minecraftforge.event.entity.EntityMountEvent;
@@ -23,10 +25,18 @@ public final class Sortie {
     private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(Registries.BLOCK, "sortie");
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, "sortie");
     private static final DeferredRegister<BlockEntityType<?>> TYPES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, "sortie");
+    private static final DeferredRegister<MenuType<?>> MENUS=DeferredRegister.create(Registries.MENU,"sortie");
+    public static final Supplier<MenuType<TerminalMenu>> STORE=MENUS.register("vehicles",()->
+            IForgeMenuType.create((id,inventory,extra)->TerminalMenu.client(id,inventory,false)));
+    public static final Supplier<MenuType<TerminalMenu>> DECK=MENUS.register("disc",()->
+            IForgeMenuType.create((id,inventory,extra)->TerminalMenu.client(id,inventory,true)));
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE,"sortie");
-    // Keep the old registry id loadable. A legacy pilot is discarded before joining the world.
-    public static final Supplier<EntityType<net.minecraft.world.entity.Marker>> RETIRED_PILOT=ENTITIES.register("wing_pilot",()->
-            EntityType.Builder.of(net.minecraft.world.entity.Marker::new,MobCategory.MISC).noSave().noSummon().build("sortie:wing_pilot"));
+    public static final Supplier<EntityType<WingPilot>> PILOT=ENTITIES.register("crew_pilot",()->
+            EntityType.Builder.of(WingPilot::new,MobCategory.MISC).sized(.6f,1.8f)
+                    .clientTrackingRange(10).noSave().noSummon().build("sortie:crew_pilot"));
+    private static void attributes(net.minecraftforge.event.entity.EntityAttributeCreationEvent event){
+        event.put(PILOT.get(),Mob.createMobAttributes().build());
+    }
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB,"sortie");
     public static final Supplier<Block> LINER = BLOCKS.register("cladding", () -> new RoofPanel(
             net.minecraft.world.level.block.state.BlockBehaviour.Properties.copy(net.minecraft.world.level.block.Blocks.IRON_BLOCK)));
@@ -56,10 +66,10 @@ public final class Sortie {
 
     public Sortie() {
         IEventBus mod = net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus();
-        BLOCKS.register(mod); ITEMS.register(mod); TYPES.register(mod);
-        TABS.register(mod); ENTITIES.register(mod);
+        BLOCKS.register(mod); ITEMS.register(mod); TYPES.register(mod); MENUS.register(mod);
+        TABS.register(mod); ENTITIES.register(mod);mod.addListener(Sortie::attributes);
         IEventBus bus = MinecraftForge.EVENT_BUS;
-        bus.addListener(this::interact);
+        bus.addListener(this::interact);bus.addListener(this::handover);
         bus.addListener(this::mount);
         bus.addListener(this::drive); bus.addListener(this::join);
         Network.register(mod);
@@ -73,7 +83,6 @@ public final class Sortie {
                 out.accept(WALL.get());out.accept(COLUMN.get());out.accept(TRUSS.get());out.accept(STRIP.get());out.accept(JAMB.get());
             }).build());
     private void join(net.minecraftforge.event.entity.EntityJoinLevelEvent e){
-        if(e.getEntity().getType()==RETIRED_PILOT.get()){e.setCanceled(true);return;}
         if(Vehicles.isVehicle(e.getEntity()))Departure.track(e.getEntity());
     }
     private void drive(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
@@ -87,6 +96,12 @@ public final class Sortie {
         if(Departure.protectedSeat(v,e.getEntityMounting(),e.isMounting())
                 ||Platform.present("ywzj_vehicle")&&com.kltyton.sortie.hangar.LimitlessBoarding.intercept(
                     v,e.getEntityMounting(),e.isMounting()))e.setCanceled(true);
+    }
+    private void handover(PlayerInteractEvent.EntityInteract e){
+        if(e.getHand()!=InteractionHand.MAIN_HAND||!(e.getEntity() instanceof ServerPlayer p))return;
+        if(Squadron.takeover(p,e.getTarget())){
+            e.setCanceled(true);e.setCancellationResult(InteractionResult.SUCCESS);
+        }
     }
     private void interact(PlayerInteractEvent.RightClickBlock e) {
         if (e.getHand()!=InteractionHand.MAIN_HAND) return;

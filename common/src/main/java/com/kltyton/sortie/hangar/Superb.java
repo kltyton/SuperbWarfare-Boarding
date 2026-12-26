@@ -4,6 +4,8 @@ import com.atsuishio.superbwarfare.entity.vehicle.base.VehicleEntity;
 import com.atsuishio.superbwarfare.item.container.ContainerBlockItem;
 import com.google.gson.JsonObject;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.util.Mth;
@@ -32,7 +34,9 @@ final class Superb {
     static double pivot(Entity v){return vehicle(v).getRotateOffsetHeight();}
     static void level(Entity car){
         var v=vehicle(car);
-        v.setZRot(0);
+        v.setZRot(0);v.setPrevRoll(0);
+        v.setFakePitch(0);v.setFakePitchO(0);v.setFakeRoll(0);v.setFakeRollO(0);
+        v.setRollVelocity(0);v.setRollAngle(0);v.setPrevRollAngle(0);
         v.setPitchVelocity(0);v.setPitchAngle(0);v.setPrevPitchAngle(0);
         if(!v.level().isClientSide)v.setServerPitch(0);
     }
@@ -43,9 +47,27 @@ final class Superb {
     static boolean wreck(Entity v){return vehicle(v).isWreck();}
     static float hp(Entity v){return vehicle(v).getHealth();}
     static float maxHp(Entity v){return vehicle(v).getMaxHealth();}
-    static long energy(Entity v){return vehicle(v).getEnergy();}
+    static long energy(Entity v){return vehicle(v).hasEnergyStorage()?vehicle(v).getEnergy():0;}
     static long capacity(Entity v){return (vehicle(v).hasEnergyStorage()?vehicle(v).getMaxEnergy():0);}
 
+    static int fire(Entity e,WingPilot pilot,LivingEntity target,Vec3 point){
+        var v=vehicle(e);
+        var gun=v.getGunData(v.getSeatIndex(pilot));
+        if(gun==null)return 0;
+        var origin=v.getShootPos(pilot,1f);
+        var direction=point.subtract(origin).normalize();
+        v.turretAutoAimFromVector(direction);
+        if(!v.canShoot(pilot))return v.getAmmo(gun)<=0?-1:0;
+        var barrel=v.getShootVec(pilot,1f).normalize();
+        var bounds=target.getBoundingBox().move(point.subtract(target.getBoundingBox().getCenter()));
+        if(barrel.dot(direction)<.9976||bounds.inflate(.12).clip(origin,origin.add(barrel.scale(origin.distanceTo(point)+2))).isEmpty())return 0;
+        v.vehicleShoot(pilot,target.getUUID(),point);
+        return (int)Math.ceil(1200.0/Math.max(1,v.vehicleWeaponRpm(pilot)));
+    }
+    static void gear(Entity e,boolean raised){
+        var v=vehicle(e);
+        if(v.getGearUp()!=raised)v.setGearUp(raised);
+    }
     static void drive(Entity v,boolean forward,boolean left,boolean right,boolean up,boolean down){
         var s=vehicle(v);
         s.setForwardInputDown(forward);s.setBackInputDown(false);

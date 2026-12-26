@@ -10,6 +10,10 @@ public class ConstructionChecks {
  @GameTest(template="pad") public static void continuousCrew(GameTestHelper h) {
     for(Direction dir: Direction.Plane.HORIZONTAL)for(boolean dock:new boolean[]{false,true}){
         var plan=new Airfield(BlockPos.ZERO,dir,dock);
+        if(!dock)for(int z:new int[]{0,36})for(int u=-17;u<=17;u++)for(int y=0;y<9;y++){
+            boolean wall=plan.plan.containsKey(plan.at(14+u,y,z));
+            h.assertTrue(wall==(Math.abs(u)>=13),"portal "+dir+" at "+u+","+y+","+z);
+        }
         var mesh=new SitePlan(dir,dock);
         double area=0;
         for(var face:mesh.faces){

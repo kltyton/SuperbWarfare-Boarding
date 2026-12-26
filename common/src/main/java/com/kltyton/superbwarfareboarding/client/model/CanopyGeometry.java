@@ -22,6 +22,20 @@ final class CanopyGeometry {
 
     private CanopyGeometry() {}
 
+    private static void splitTire(JsonArray bones,String parent,String name,int start,int count,double x,double y,double z){
+        JsonObject leg=BoardingGeometry.findBone(bones,parent);
+        if(leg==null||!leg.has("cubes"))return;
+        var cubes=leg.getAsJsonArray("cubes");
+        if(cubes.size()!=start+count)return;
+        var wheel=new JsonObject();
+        wheel.addProperty("name",name);wheel.addProperty("parent",parent);
+        wheel.add("pivot",vec3(x,y,z));
+        var rolling=new JsonArray();
+        for(int i=0;i<count;i++)rolling.add(cubes.remove(start));
+        wheel.add("cubes",rolling);
+        bones.add(wheel);
+    }
+
     /**
      * Separates the J-16 rear-hinged clamshell canopy metal frame AND curved poly_mesh bubble glass
      * together onto one bone while leaving the fixed front windscreen (#0,#5,#10,#15) on the fuselage.
@@ -35,6 +49,9 @@ final class CanopyGeometry {
         if (bodyCubes == null || bodyCubes.size() < 165) return false;
 
         var canopyCubes = new JsonArray();
+        splitTire(bones,"qqlj","boarding_nose",4,4,0,4.59,-51.8);
+        splitTire(bones,"group11","boarding_port",2,2,36.47,6.48,40.56);
+        splitTire(bones,"group12","boarding_starboard",2,2,-36.47,6.48,40.56);
         for (int idx : J16_FRAME_CUBES) {
             canopyCubes.add(bodyCubes.remove(idx));
         }

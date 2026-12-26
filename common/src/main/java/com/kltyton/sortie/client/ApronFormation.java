@@ -35,25 +35,53 @@ final class ApronFormation {
         center=GroundCrew.at(lead,(left+right)*.5,0,(low+high)*.5);
         span=right-left;depth=high-low;height=tall;
         flank=left+right>0?-1:1;
+        prepareRoll();
     }
     private static Vec3 end(BlockPos base,Berth b){
         return b.route.isEmpty()?b.at(base):Vec3.atBottomCenterOf(base.offset(b.route.get(b.route.size()-1)));
     }
-    // A transport can have a wingspan wider than the entire building. Move
-    // only its local preview. The real berth must still pass the server checks.
-    static void fitPreview(Entity v,BlockPos base,Berth berth){
-        var p=VehicleGeometry.profile(v);
-        if(p.halfWidth()<12&&p.halfLength()<15&&p.height()<12)return;
-        if(VehicleGeometry.displaySpace(v,v.position()))return;
-        Vec3 ahead=GroundCrew.at(v,0,0,1).subtract(v.position());
-        double run=end(base,berth).subtract(v.position()).dot(ahead);
-        double apron=Math.max(21+p.halfLength(),run+2);
-        for(Vec3 point:List.of(GroundCrew.at(v,0,0,apron),
-                GroundCrew.at(v,-21-p.halfWidth(),0,0),GroundCrew.at(v,21+p.halfWidth(),0,0),
-                GroundCrew.at(v,0,0,-21-p.halfLength()))){
-            if(!VehicleGeometry.displaySpace(v,point))continue;
-            place(v,point,v.getYRot());return;
+    private final List<Vec3> stops=new ArrayList<>();
+    private final List<Vec3> entries=new ArrayList<>();
+    private int clock;
+    private void prepareRoll(){
+        for(Entity v:flight){
+            Vec3 end=v.position(),from=end;
+            for(double n=.5;n<=Math.min(3,VehicleGeometry.profile(v).halfLength()*.40+1);n+=.5){
+                Vec3 a=GroundCrew.at(v,0,0,-n);
+                if(!clear(v,a,v.getYRot()))break;
+                from=a;
+            }
+            stops.add(end);entries.add(from);
+            place(v,from,v.getYRot());
         }
+    }
+    private Vec3 sample(int index,double time){
+        double u=Math.max(0,Math.min(1,(time-index*5)/57.));
+        return entries.get(index).lerp(stops.get(index),u*(2-u));
+    }
+    void advance(int frame){
+        clock=frame;
+        if(frame>104)return;
+        for(int i=0;i<flight.size();i++){
+            Entity v=flight.get(i);
+            Vec3 now=sample(i,frame);
+            TowMotion.preview(v,now.distanceTo(entries.get(i)),now.distanceTo(sample(i,frame-1)));
+            v.setPos(now);
+        }
+    }
+    void interpolate(float partial){
+        if(clock>104)return;
+        double time=Math.max(0,clock-1+partial);
+        for(int i=0;i<flight.size();i++){
+            Entity v=flight.get(i);
+            v.setPos(sample(i,time));
+            double u=Math.max(0,Math.min(1,(time-23-i*6)/59.));
+            Canopy.apron(v,(float)(1-u*u*(3-2*u)));
+        }
+    }
+    Vec3 mark(int i,double x,double y,double z){
+        Entity v=flight.get(i);
+        return GroundCrew.at(v,x,y,z).add(stops.get(i).subtract(v.position()));
     }
     static ApronFormation arrange(BlockPos base,Berth[] bays,Entity[] selected){
         if(selected[0]==null)return null;
@@ -62,12 +90,12 @@ final class ApronFormation {
         for(int i=0;i<selected.length;i++)if(selected[i]!=null){
             members.add(selected[i]);destinations.add(end(base,bays[i]));
         }
-        if(members.size()<2)return null;
+
         Entity lead=selected[0];
         // The outer taxi strip of a multi-lane airfield is long enough to
         // park a flight broadside. Keep two elements with a service aisle
         // between them. Never rotate the server's actual departure berths.
-        if(members.stream().allMatch(v->Vehicles.kind(v).equals("AIRPLANE"))){
+        if(members.size()>1&&members.stream().allMatch(v->Vehicles.kind(v).equals("AIRPLANE"))){
             var line=flightLine(base,bays,members);
             if(line!=null)return line;
         }
@@ -135,14 +163,14 @@ final class ApronFormation {
         // Centre the entire span over the apron. The reference point of a
         // long jet is aft of its canopy, not at the main landing wheels.
         double start=Math.max(1.6,(run+15-stations[stations.length-1]+first.halfWidth()-last.halfWidth())*.5);
-        Vec3 anchor=exit.add(axis.scale(first.halfLength()*.075)).subtract(forward.scale(start));
+        Vec3 anchor=exit.add(axis.scale(first.halfLength()*.18)).subtract(forward.scale(start));
         List<Vec3> positions=new ArrayList<>();
         for(int i=0;i<members.size();i++){
             Entity v=members.get(i);
             var spec=VehicleGeometry.profile(v);
             // Align the forward wheels and noses by length, allowing a slight
             // setback between partners instead of lining up entity origins.
-            double nose=(first.halfLength()-spec.halfLength())*.82-(i%2)*.55-(i/2)*1.1;
+            double nose=(first.halfLength()-spec.halfLength())*.95+(i%2)*.61+i*.53;
             Vec3 point=anchor.subtract(forward.scale(stations[i])).subtract(axis.scale(nose));
             if(!clear(v,point,yaw))return null;
             for(double dz:new double[]{-.25,.52}){

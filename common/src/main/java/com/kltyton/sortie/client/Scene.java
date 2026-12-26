@@ -19,7 +19,6 @@ import net.minecraft.world.phys.*;
 
 public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float delta) {
     private static final Minecraft MC=Minecraft.getInstance();
-    private static final Map<UUID,Actor> ACTORS=new HashMap<>();
     private record ServicePost(BlockPos bay,int role){}
     private static final Map<ServicePost,Station> POSTS=new LinkedHashMap<>();
     // A different vehicle's dimensions can move a service point. The ground crew
@@ -63,7 +62,7 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
         CrewRig.paint(this,person.pos,person.yaw,turnHead,gaze,motion,time+role*23.74,person.stride,person.walking,person.work,0,light);
     }
     private static ArmorStand helmet;
-    public static void clear(){PreviewSurfaces.begin();POSTS.clear();ACTORS.clear();helmet=null;}
+    public static void clear(){PreviewSurfaces.begin();POSTS.clear();helmet=null;}
     void part(Block block,double x,double y,double z,double w,double h,double d,int light){
         pose.pushPose();pose.translate(x-w*.5,y-h*.5,z-d*.5);pose.scale((float)w,(float)h,(float)d);
         MC.getBlockRenderer().renderSingleBlock(block.defaultBlockState(),pose,source,light,OverlayTexture.NO_OVERLAY);
@@ -118,7 +117,7 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
             pose.mulPose(Axis.YP.rotationDegrees(-doors.heading().toYRot()));
             for(int side:new int[]{-1,1})for(int i=0;i<4;i++){
                 // Four independent tracks per jamb. The leaves nest in the
-                // facade pockets and never intersect the pedestrian doorway.
+                // facade pockets outside the clear opening.
                 double x=side*(1.5625+3.125*i+(12.5-3.125*i)*slide);
                 double z=(exit?1:-1)*(.03+.114*i+.54*slide);
                 part(Sortie.LINER.get(),x,4.49,z,3.12,8.96,.094,light);
@@ -229,13 +228,13 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
         }
         pose.popPose();
     }
-    private void carry(ItemStack head,Vec3 at,float yaw){
+    void carry(ItemStack head,Vec3 at,float yaw,Vec3 offset){
         if(head.isEmpty())return;
         if(helmet==null||helmet.level()!=MC.level){
             helmet=new ArmorStand(MC.level,0,0,0);helmet.setInvisible(true);helmet.setNoGravity(true);
             helmet.setHeadPose(new net.minecraft.core.Rotations(7,19,-5));
         }
-        Vec3 pos=at.add(new Vec3(.36,1.215,.515).yRot((float)Math.toRadians(-yaw)));
+        Vec3 pos=at.add(offset.yRot((float)Math.toRadians(-yaw)));
         helmet.setItemSlot(EquipmentSlot.HEAD,head.copy());
         helmet.moveTo(pos.x,pos.y,pos.z,yaw,0);
         helmet.yBodyRot=helmet.yBodyRotO=helmet.yHeadRot=helmet.yHeadRotO=yaw;
@@ -251,6 +250,17 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
     static float previewTime(Entity e,float delta){
         return Vehicles.isVehicle(e)&&!(Vehicles.superb(e))?1f:delta;
     }
+    void assemblyModel(Entity vehicle,float progress,AssemblyCrane crane){
+        vehicle.tickCount=Vehicles.superb(vehicle)?(int)(MC.level.getGameTime()%100000)+1:1;
+        PreviewSurfaces.observe(vehicle);
+        AssemblyParts.begin(this,vehicle,progress);
+        try{
+            render(vehicle,vehicle.position(),vehicle.getYRot());
+            AssemblyParts.rig(this,crane);
+        }
+        finally{AssemblyParts.end();}
+        if(progress>=1)Canopy.submit(vehicle,previewTime(vehicle,delta),true);
+    }
     private void render(Entity e,Vec3 p,float yaw){
         Vec3 d=p.subtract(camera);
         int light=LevelRenderer.getLightColor(MC.level,BlockPos.containing(p.add(0,.7,0)));
@@ -259,68 +269,9 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
         MultiBufferSource preview=type->type==SHADOW?ShadowSink.INSTANCE:source.getBuffer(type);
         MC.getEntityRenderDispatcher().render(e,d.x,d.y,d.z,yaw,previewTime(e,delta),pose,preview,light);
     }
-    private void pilot(Vec3 pos,float yaw,float look,float stride){
-        var identity=MC.player.getGameProfile();
-        Pilot a=(Pilot)ACTORS.computeIfAbsent(identity.getId(),id->new Pilot(MC.level,identity));
-        a.moveTo(pos.x,pos.y,pos.z,yaw,2);a.orient(yaw,look,2);
-        int t=(int)MC.level.getGameTime();
-        if(a.tickCount!=t){
-            a.outfit();a.tickCount=t;a.walkAnimation.update(stride,.5f);
-            a.perform(MC.player.getItemBySlot(EquipmentSlot.HEAD).isEmpty()?"at_ease":"helmet");
-        }
-        render(a,pos,yaw);
-    }
     void flightLine(ApronFormation group){
+        group.interpolate(delta);
         group.flight.forEach(this::onApron);
-        if(group.distributed)return;
-        for(int i=1;i<group.flight.size();i++){
-            Entity a=group.flight.get(i-1),b=group.flight.get(i);
-            if(!Vehicles.kind(a).equals("AIRPLANE")||!Vehicles.kind(b).equals("AIRPLANE"))continue;
-            var p=VehicleGeometry.profile(a);
-            var q=VehicleGeometry.profile(b);
-            Vec3 left=GroundCrew.at(a,-group.flank*p.halfWidth(),0,0);
-            Vec3 right=GroundCrew.at(b,group.flank*q.halfWidth(),0,0);
-            Vec3 center=left.lerp(right,.5);
-            Vec3 along=GroundCrew.at(a,0,0,1).subtract(a.position());
-            double gap=Math.abs(right.subtract(left).dot(GroundCrew.at(a,1,0,0).subtract(a.position())));
-            double len=Math.min(p.halfLength(),q.halfLength());
-            if(len<4.7||gap<1.5)continue;
-            boolean wide=gap>3.2;
-            Vec3 origin=center.add(along.scale(-len*.36));
-            var box=new AABB(origin,origin).inflate(.68,.08,.68).expandTowards(0,1.43,0);
-            if(!MC.level.noCollision(box.move(0,.09,0))||MC.level.isEmptyBlock(BlockPos.containing(origin.add(0,-.1,0))))continue;
-            Vec3 rel=origin.subtract(camera);
-            int l=LevelRenderer.getLightColor(MC.level,BlockPos.containing(origin.add(0,.6,0)));
-            pose.pushPose();pose.translate(rel.x,rel.y,rel.z);
-            pose.mulPose(Axis.YP.rotationDegrees(-a.getYRot()));
-            if(wide){
-                // Towable ground power unit. All dimensions stay inside the
-                // gap between the two measured wing envelopes.
-                for(double x:new double[]{-.57,.57})for(double z:new double[]{-.83,.83}){
-                    part(Blocks.BLACK_CONCRETE,x,.215,z,.145,.43,.43,l);
-                    part(Blocks.GRAY_CONCRETE,x*1.14,.215,z,.048,.22,.22,l);
-                }
-                part(Blocks.GRAY_CONCRETE,0,.405,0,1.17,.16,2.44,l);
-                part(Blocks.CYAN_TERRACOTTA,0,.81,0,1.07,.72,2.27,l);
-                part(Blocks.LIGHT_GRAY_CONCRETE,0,1.22,0,1.13,.10,2.35,l);
-                for(double x:new double[]{-.55,.55}){
-                    for(int k=0;k<5;k++)part(Blocks.GRAY_CONCRETE,x,.615+.09*k,.61,.042,.041,.72,l);
-                    for(double z:new double[]{-1.05,-.28,1.05})part(Blocks.GRAY_CONCRETE,x,.83,z,.06,.71,.052,l);
-                    part(Blocks.LIGHT_GRAY_CONCRETE,x,.87,-.64,.052,.42,.55,l);
-                }
-                part(Blocks.GRAY_CONCRETE,0,.33,-1.66,.082,.096,.91,l);
-                part(Blocks.BLACK_CONCRETE,0,.22,-2.08,.15,.27,.15,l);
-            }else{
-                for(double x:new double[]{-.20,.20})part(Blocks.BLACK_CONCRETE,x,.123,0,.07,.246,.246,l);
-                part(Blocks.RED_TERRACOTTA,0,.31,0,.29,.28,.78,l);
-                part(Blocks.RED_CONCRETE,0,.46,0,.21,.055,.65,l);
-                part(Blocks.GRAY_CONCRETE,0,.29,.51,.047,.061,.38,l);
-                part(Blocks.BLACK_CONCRETE,0,.43,.69,.04,.33,.04,l);
-                part(Blocks.GRAY_CONCRETE,0,.604,.69,.32,.037,.04,l);
-            }
-            pose.popPose();
-            if(wide)serviceUnit(center.add(along.scale(len*.29)),a.getYRot());
-        }
     }
     private void onApron(Entity v){
         v.tickCount=Vehicles.superb(v)
@@ -328,20 +279,6 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
         PreviewSurfaces.observe(v);
         render(v,v.position(),v.getYRot());
         Canopy.submit(v,previewTime(v,delta),true);
-        if(Vehicles.kind(v).equals("BOAT"))return;
-        var spec=VehicleGeometry.profile(v);
-        // Low, paired wingtip cones leave the outline of every aircraft readable.
-        for(double z:new double[]{-.78,.74}){
-            Vec3 at=GroundCrew.at(v,-spec.halfWidth()-.56,0,spec.halfLength()*z);
-            var rel=at.subtract(camera);
-            int light=LevelRenderer.getLightColor(MC.level,BlockPos.containing(at));
-            pose.pushPose();pose.translate(rel.x,rel.y,rel.z);
-            part(Blocks.BLACK_CONCRETE,0,.03,0,.34,.06,.34,light);
-            part(Blocks.ORANGE_TERRACOTTA,0,.145,0,.20,.17,.20,light);
-            part(Blocks.WHITE_CONCRETE,0,.263,0,.145,.066,.145,light);
-            part(Blocks.ORANGE_TERRACOTTA,0,.366,0,.096,.14,.096,light);
-            pose.popPose();
-        }
     }
     public void parked(Entity v,int page,int ticks,boolean hero){
         v.tickCount=Vehicles.superb(v)
@@ -353,6 +290,7 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
         if(camera.distanceToSqr(v.position())>4096)return;
         var yaw=v.getYRot();
         if(hero&&page==1)equipment(v,ticks+delta);
+        if(hero&&page==14)return;
         boolean water=Vehicles.kind(v).equals("BOAT");
         double clockWorld=MC.level.getGameTime()+delta;
         float sweep=(float)Math.sin(clockWorld*.033);
@@ -382,16 +320,6 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
                     attendant(v,4,GroundCrew.at(v,socket,0,z),yaw+90,yaw+90-sweep*5,24,"kneel");
                 }
             }
-        }
-        if(hero&&page==2&&ticks<91){
-            double clock=ticks+delta;
-            double t=Math.min(1,Math.max(0,(clock-74)/43.0)),u=t*t*(3-2*t);
-            var at=GroundCrew.at(v,-1.55+u*.7,0,p.halfLength()+1.65-2.32*u);
-            double face=smooth(clock,10,34),away=smooth(clock,51,83);
-            float body=(float)(yaw+84-73*face+169*away);
-            float head=(float)(yaw+87-87*smooth(clock,6,26)+180*smooth(clock,47,74));
-            pilot(at,body,head,(float)(Math.sin(t*Math.PI)*.68));
-            carry(MC.player.getItemBySlot(EquipmentSlot.HEAD),at,body);
         }
     }
     private static double smooth(double clock,int from,int to){

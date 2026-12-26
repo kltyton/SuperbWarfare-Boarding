@@ -41,7 +41,7 @@ public final class RampService {
         n.putDouble("rise",Math.max(1.15,Math.min(4.75,rise)));
         n.putFloat("yaw",vehicle.getYRot());
         String kind=Vehicles.kind(vehicle);
-        n.putBoolean("ladder",kind.equals("AIRPLANE")||kind.equals("HELICOPTER")&&rise>1.3);
+        n.putBoolean("ladder",kind.equals("AIRPLANE")&&rise>1.0||kind.equals("HELICOPTER")&&rise>1.3);
         for(var p:player.serverLevel().players())if(p==player||p.distanceToSqr(vehicle)<96*96)Network.reply(p,n);
     }
 }

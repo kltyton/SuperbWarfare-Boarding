@@ -16,6 +16,9 @@ import net.minecraft.world.phys.Vec3;
 public final class Departure {
     private static final String TOW="SortieTow";
     private static final Map<UUID,Entity> ACTIVE=new LinkedHashMap<>();
+    // Only assist the initial climb after leaving a hangar. Once clear of the
+    // runway, hand the switch back to the pilot for the rest of this flight.
+    private static final Map<Entity,UUID> CLIMB=new WeakHashMap<>();
     private Departure(){}
 
     static boolean using(Hangar h){
@@ -29,16 +32,11 @@ public final class Departure {
         var data=v.getPersistentData();
         if(data.contains("SortiePending"))return !data.hasUUID("SortieBoarder")
                 ||!data.getUUID("SortieBoarder").equals(rider.getUUID());
-        return towing(v);
+        return towing(v)||Squadron.reserved(v,rider);
     }
     public static void track(Entity v){
         if(v.level().isClientSide)return;
-        var data=v.getPersistentData();
-        if(data.contains("SortieOrders")){
-            data.remove("SortieOrders");
-            for(var passenger:v.getPassengers())if(passenger.getTags().contains("sortie.crew"))passenger.discard();
-            hold(v);
-        }
+        Squadron.track(v);
         if(towing(v))ACTIVE.put(v.getUUID(),v);
     }
     static void start(Entity v,BlockPos home,Berth bay,int order,UUID driver){
@@ -63,11 +61,22 @@ public final class Departure {
         Vehicles.drive(v,false,false,false,false,false);
         v.setDeltaMovement(0,v.getDeltaMovement().y,0);
     }
+    static void motion(Entity v,boolean active){
+        if(!(v.level() instanceof net.minecraft.server.level.ServerLevel level))return;
+        var packet=new CompoundTag();
+        packet.putUUID("rolling",v.getUUID());
+        packet.putInt("id",v.getId());
+        packet.putBoolean("tow",active);
+        packet.putBoolean("taxi",active&&towing(v));
+        for(var player:level.players())if(player.distanceToSqr(v)<128*128)Network.reply(player,packet);
+    }
     private static void release(Entity v,ServerPlayer p){
+        motion(v,false);
         hold(v);
         v.getPersistentData().remove(TOW);
         ACTIVE.remove(v.getUUID(),v);
         if(p!=null){
+            if(driving(v,p)&&"AIRPLANE".equals(Vehicles.kind(v)))CLIMB.put(v,p.getUUID());
             var reply=new CompoundTag();
             reply.putBoolean("depart",false);
             Network.reply(p,reply);
@@ -77,6 +86,22 @@ public final class Departure {
         if(!"AIRPLANE".equals(Vehicles.kind(car)))return;
         car.setXRot(0);car.xRotO=0;
         if(Vehicles.superb(car))Superb.level(car);
+        else Limitless.level(car);
+    }
+    static void gear(Entity v,boolean up){
+        if(Vehicles.superb(v))Superb.gear(v,up);
+        else Limitless.gear(v,up);
+    }
+    static boolean clearance(Entity v,double depth){
+        return !v.onGround()&&!v.isInWater()&&v.getY()-depth>v.level().getMinBuildHeight()
+                &&v.level().noCollision(v,v.getBoundingBox().deflate(.02).expandTowards(0,-depth,0));
+    }
+    private static boolean climb(MinecraftServer server,Entity jet,UUID pilot){
+        if(jet.isRemoved()||jet.level().getServer()!=server||towing(jet)
+                ||!driving(jet,server.getPlayerList().getPlayer(pilot)))return true;
+        if(jet.getDeltaMovement().horizontalDistanceSqr()<.0625||!clearance(jet,6))return false;
+        gear(jet,true);
+        return true;
     }
 
     private static boolean advance(Entity v,CompoundTag n,long now){
@@ -98,7 +123,7 @@ public final class Departure {
         double target=Math.min(.205,Math.sqrt(.018*distance))*Mth.clamp(1-Math.abs(turn)/18,0,1);
         double speed=Math.min(target,n.getDouble("speed")+.005);
         Vec3 step=delta.scale(Math.min(speed,distance)/distance);
-        var area=VehicleGeometry.bounds(v,v.position().add(step));
+        var area=VehicleGeometry.runningBounds(v,v.position().add(step));
         var world=v.level();
         if(!world.hasChunksAt(BlockPos.containing(area.minX,area.minY,area.minZ),
                 BlockPos.containing(area.maxX,area.maxY,area.maxZ))||!world.noCollision(v,area)
@@ -111,10 +136,14 @@ public final class Departure {
         }
         n.remove("blocked");
         n.putDouble("speed",speed);
-        if(speed>0)v.move(MoverType.SELF,step);
+        if(speed>0){
+            v.move(MoverType.SELF,step);
+        }
         return false;
     }
     public static void tick(MinecraftServer server){
+        Squadron.tick(server);
+        if(!CLIMB.isEmpty())CLIMB.entrySet().removeIf(e->climb(server,e.getKey(),e.getValue()));
         if(ACTIVE.isEmpty())return;
         for(var v:List.copyOf(ACTIVE.values())){
             if(v.isRemoved()||v.level().getServer()!=server||!towing(v)){
@@ -128,11 +157,19 @@ public final class Departure {
             }
             hold(v);levelTow(v);
             long now=v.level().getGameTime();
+            // Include waiting aircraft and every observer, not only the lead pilot.
+            if(!n.contains("wheelSync")||now-n.getLong("wheelSync")>=15||now<n.getLong("wheelSync")){
+                motion(v,true);
+                n.putLong("wheelSync",now);
+            }
             if(now<n.getLong("start"))continue;
             var base=BlockPos.of(n.getLong("home"));
             if(v.level().hasChunkAt(base)&&v.level().getBlockEntity(base) instanceof Hangar h
                     &&h.doors.installed()&&h.doors.opening(true,0)<.999)continue;
-            if(advance(v,n,now))release(v,p);
+            if(advance(v,n,now)){
+                if(n.contains("blocked"))Squadron.cancel(v);
+                release(v,p);
+            }
         }
     }
 }

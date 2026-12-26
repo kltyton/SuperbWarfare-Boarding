@@ -6,7 +6,7 @@ import net.minecraft.core.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Coordinates are measured from the pedestrian entrance, looking down the taxiway. */
+/** Coordinates are measured from the back wall at the control station, looking down the taxiway. */
 final class Airfield {
     final LinkedHashMap<BlockPos,BlockState> plan=new LinkedHashMap<>();
     final BlockPos origin,desk;
@@ -90,7 +90,6 @@ final class Airfield {
             }
             if(door&&a>=13){
                 for(int y=0;y<9;y++){
-                    if(z==0&&u<0&&a<=15&&y<=2)continue; // Pedestrian entrance
                     put(x,y,z,a==13?steel:y==3||y==4?Sortie.GLASS.get():y==1?Blocks.CYAN_TERRACOTTA:shell);
                 }
                 if(a==13)for(int y=0;y<=8;y++)put(x,y,z==0?-1:37,y%2==0?Blocks.YELLOW_TERRACOTTA:Blocks.BLACK_CONCRETE);
@@ -114,7 +113,6 @@ final class Airfield {
             if(a<=16)trim(x,9,out,a==0||a==6||a==12?3:2);
             if(a==13)for(int y=0;y<9;y++)trim(x,y,out,y<2?1:0);
             if(a>=14&&a<=16)for(int y=0;y<9;y++){
-                if(end==0&&u<0&&a<=15&&y<3)continue;
                 if(y==3||y==4)put(x,y,end,Sortie.GLASS.get());
                 else trim(x,y,end,y==7?6:7);
             }

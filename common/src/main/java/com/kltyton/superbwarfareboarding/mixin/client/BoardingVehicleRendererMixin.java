@@ -1,5 +1,7 @@
 package com.kltyton.superbwarfareboarding.mixin.client;
 
+import com.kltyton.sortie.client.AssemblyParts;
+
 import com.atsuishio.superbwarfare.client.model.entity.VehicleModelInstance;
 import com.atsuishio.superbwarfare.client.renderer.entity.GeoVehicleRenderer;
 import com.atsuishio.superbwarfare.entity.vehicle.base.VehicleEntity;
@@ -9,7 +11,9 @@ import com.kltyton.interactiveanimation.client.render.LegacyActorRenderer;
 import com.kltyton.superbwarfareboarding.boarding.CabDoor;
 import com.kltyton.superbwarfareboarding.boarding.EntryPath;
 import com.kltyton.superbwarfareboarding.boarding.VehicleMotion;
+import com.kltyton.sortie.client.Canopy;
 import com.kltyton.superbwarfareboarding.client.camera.BoardingView;
+import com.kltyton.superbwarfareboarding.client.model.FlankerGear;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -51,6 +55,12 @@ abstract class BoardingVehicleRendererMixin {
                                                             MultiBufferSource buffer, RenderType cubeRenderType,
                                                             RenderType meshRenderType, int packedLight,
                                                             int packedOverlay, Operation<Void> original) {
+        var work=AssemblyParts.model(model,poseStack);
+        if(work!=model){
+            work.renderToBuffer(poseStack,buffer,cubeRenderType,meshRenderType,packedLight,packedOverlay,
+                    1,1,1,1,this.superbwarfareBoarding$noBackfaceCull);
+            return;
+        }
         if (this.superbwarfareBoarding$noBackfaceCull) {
             model.renderToBuffer(poseStack, buffer, cubeRenderType, meshRenderType, packedLight, packedOverlay,
                     1.0F, 1.0F, 1.0F, 1.0F, true);
@@ -65,6 +75,12 @@ abstract class BoardingVehicleRendererMixin {
                                                                     MultiBufferSource buffer, RenderType cubeRenderType,
                                                                     RenderType meshRenderType, int packedLight,
                                                                     int packedOverlay, Operation<Void> original) {
+        var work=AssemblyParts.model(model,poseStack);
+        if(work!=model){
+            work.renderToBuffer(poseStack,buffer,cubeRenderType,meshRenderType,packedLight,packedOverlay,
+                    1,1,1,1,this.superbwarfareBoarding$noBackfaceCull);
+            return;
+        }
         if (this.superbwarfareBoarding$noBackfaceCull) {
             model.renderToBuffer(poseStack, buffer, cubeRenderType, meshRenderType, packedLight, packedOverlay,
                     1.0F, 1.0F, 1.0F, 1.0F, true);
@@ -85,8 +101,35 @@ abstract class BoardingVehicleRendererMixin {
                                           VehicleModelInstance model, PoseStack poseStack, float yaw,
                                           float partialTick, Operation<Void> original) {
         original.call(renderer, vehicle, model, poseStack, yaw, partialTick);
+        FlankerGear.apply(vehicle,model,partialTick);
+        AssemblyParts.pose(vehicle,model);
+        float distance=com.kltyton.sortie.client.TowMotion.travel(vehicle,partialTick);
+        if(distance!=0){
+            String key=com.kltyton.sortie.hangar.Vehicles.key(vehicle);
+            if(key.equals("superbwarfare:j_16")||key.equals("superbwarfare:a_10a")){
+                boolean twin=key.equals("superbwarfare:j_16");
+                for(String name:twin?new String[]{"boarding_nose","boarding_port","boarding_starboard"}:
+                        new String[]{"wheel1","wheel2","wheel3"}){
+                    var tire=model.getBone(name);
+                    if(tire!=null)tire.rotation.rotationX(-distance/(twin?(name.equals("boarding_nose")?.288f:.398f):.175f));
+                }
+            }
+        }
         var actor = LegacyActorRenderer.current();
         if (actor == null || actor.visual() != vehicle || !actor.role().equals("primary")) {
+            float lift=Canopy.apronAmount(vehicle);
+            if(lift>0){
+                for(var joint:VehicleMotion.accessJoints(vehicle,0,Vec3.ZERO)){
+                    String name=joint.name();
+                    if(!name.equals(VehicleMotion.J16_CANOPY_BONE)&&!name.equals(VehicleMotion.A10_CANOPY_BONE))continue;
+                    var hood=model.getBone(name);
+                    if(hood==null)continue;
+                    superbwarfareBoarding$restoreBone(hood);
+                    double angle=lift*80*joint.openingAxis().length();
+                    hood.rotation.rotateX((float)Math.toRadians(angle));
+                    Canopy.opening(vehicle,angle);
+                }
+            }
             BoardingView.clearActiveSeat(vehicle);
             return;
         }

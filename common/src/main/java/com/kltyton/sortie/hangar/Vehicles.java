@@ -43,6 +43,18 @@ public final class Vehicles {
         if(stack.getItem() instanceof VehicleCase)return Platform.payload(stack);
         return installed()?Limitless.fromSpawn(stack):new CompoundTag();
     }
+    private static final java.util.Map<EntityType<?>,Boolean> VEHICLE_TYPES=new java.util.concurrent.ConcurrentHashMap<>();
+    public static boolean accepts(ItemStack stack,Level level){
+        if(stack.isEmpty()||level==null)return false;
+        var tag=box(stack);
+        String id=tag.getString("EntityType");
+        if(id.isEmpty())return false;
+        if(tag.getBoolean("Limitless"))return LIMITLESS&&Limitless.known(id);
+        if(!SUPERB||!Superb.isBox(stack)||!id.startsWith("superbwarfare:"))return false;
+        var type=EntityType.byString(id).orElse(null);
+        // Inspect a registered type once, before ever loading item-supplied entity data.
+        return type!=null&&VEHICLE_TYPES.computeIfAbsent(type,t->superb(t.create(level)));
+    }
     public static ItemStack pack(Entity v){
         if(superb(v))return Superb.pack(v);
         var item=new ItemStack(Sortie.CASE.get());
@@ -95,7 +107,7 @@ public final class Vehicles {
         }
     }
     public static boolean safe(Entity v) {
-        if(!isVehicle(v)||!v.isAlive()||Departure.towing(v)||v.getPersistentData().contains("SortiePending")||v.isPassenger()||v.isVehicle()||wreck(v)||hp(v)<=0)return false;
+        if(!isVehicle(v)||!v.isAlive()||Departure.towing(v)||Squadron.assigned(v)||v.getPersistentData().contains("SortiePending")||v.isPassenger()||v.isVehicle()||wreck(v)||hp(v)<=0)return false;
         if(superb(v))return Superb.safe(v);
         return seats(v)>0;
     }

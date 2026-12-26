@@ -13,11 +13,12 @@ Select a vehicle inside your own hangar, watch the crew prepare it, climb aboard
 ## Hangars and departures
 
 - Preview a hangar kit before construction, or place a control center for a custom garage or dock. Hold a stick when opening the console, press B and mark opposite corners or pick a parked vehicle.
-- Sneak and interact for 54 storage slots. Interact normally to view vehicle condition, ammunition and equipment. Press X to leave a vehicle on display, B for routes and access, or M for audio and language.
-- Assign up to four vehicles. The door opens for the group and closes once clear. Uncrewed vehicles follow their routes and park for other players.
-- Choose local Ogg Vorbis tracks or records. Crew speech supports English, Chinese and Japanese. Optional integrations include Simple Voice Chat portraits, Net Music discs, LumenFX materials and Luoyu rain effects.
+- Sneak and interact for 54 vehicle slots. Press B to manage routes and access, C to assemble a vehicle, or M for music, voice and language. Watch the crew fit the parts even after you close the console.
+- Double-click or press Enter to choose a vehicle. Select your own vehicle, dispatch a convoy, or assign AI pilots to slots 02 through 04. Save from standby to park the selection. Uncrewed vehicles stop at their destination for other players.
+- Press G to command the squad and J for the vehicle radio. Bind the entrance sequence and cinematic camera in Controls. The radio reads your inventory records. The hangar has its own disc slot and keeps playing when you leave.
+- Crew speech supports English, Chinese and Japanese. Optional integrations include Simple Voice Chat portraits, Net Music discs, LumenFX materials and Luoyu rain effects.
 
-## Requirements
+## Requirements## Requirements
 
 Use Forge 47.4.22+ on Minecraft 1.20.1 with Java 17, or NeoForge 21.1.248+ on Minecraft 1.21.1 with Java 21. Install [AnimCue](https://github.com/kltyton/AnimCue) 0.4.1, PAL More Rotation 1.3.0 and their matching animation libraries on both sides. Install the dependencies for your choice of Superb Warfare 0.8.9.2 or Limitless Vehicle 0.6.3. Back up the world and replace both earlier Boarding and standalone Sortie jars. Music is supplied locally.
 

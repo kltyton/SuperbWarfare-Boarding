@@ -30,6 +30,7 @@ public final class VehicleMotion {
     public static final double BRADLEY_DOOR_TILT = Math.toRadians(7.75);
     public static final double LAV_DOOR_TILT = Math.toRadians(15.5);
     private static final Set<String> MOTION_BONES = Set.of(
+            "boarding_port", "boarding_starboard", "boarding_nose", "wheel1", "wheel2", "wheel3",
             "root", "bone", "tow", "bone3",
             "door_left", "door_right", "canggai", "cangmen", "door", "door2",
             "ctd2", "move_titop1", "titop4", "titop5",

@@ -12,7 +12,6 @@ import net.minecraft.server.level.*;
 import net.minecraft.world.*;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -33,6 +32,24 @@ public abstract class Hangar extends BlockEntity {
     private static final Map<ServerPlayer,Marker> MARKERS = new WeakHashMap<>();
     private BlockPos cornerA, cornerB;
     private boolean manual;
+    private String track="";
+    private final NonNullList<ItemStack> broadcast=NonNullList.withSize(1,ItemStack.EMPTY);
+    public String track(){return track;}
+    private CompoundTag playback;
+    public ItemStack disc(){
+        if(playback!=null&&level!=null){
+            Platform.load(playback,broadcast,level);
+            playback=null;
+        }
+        return broadcast.get(0);
+    }
+    private void setTrack(String next){
+        if(next.equals(track))return;
+        track=next;
+        setChanged();
+        // Changing the jukebox must not invalidate a vehicle draft.
+        level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),2);
+    }
 
     public AABB area(){
         if(cornerA!=null && cornerB!=null)
@@ -46,6 +63,11 @@ public abstract class Hangar extends BlockEntity {
 
     public static final Set<Hangar> VISIBLE = Collections.newSetFromMap(new WeakHashMap<>());
     public final Berth[] bays = new Berth[4];
+    private final CrewAssignment[] crew={CrewAssignment.NONE,CrewAssignment.NONE,CrewAssignment.NONE,CrewAssignment.NONE};
+    private void select(int bay,int slot){
+        if(slots[bay]!=slot)crew[bay]=CrewAssignment.NONE;
+        slots[bay]=slot;
+    }
     public final int[] slots = {-1,-1,-1,-1};
     public final CompoundTag[] publicBoxes = new CompoundTag[4];
     public final HangarDoors doors=new HangarDoors(this);
@@ -57,7 +79,7 @@ public abstract class Hangar extends BlockEntity {
     private boolean sortie;
     private int access;
     public boolean outline;
-    private CompoundTag deferred;
+    private CompoundTag deferred, deferredDisc;
     private Construction work;
     public int workStage=-1;
     private Construction previewWork;
@@ -82,27 +104,115 @@ public abstract class Hangar extends BlockEntity {
         }
     }
     void startWork(Airfield plan){outline=false;work=new Construction(plan);sync();}
-    private final NonNullList<ItemStack> items = NonNullList.withSize(55, ItemStack.EMPTY);
-    private final Container chest = new Container() {
-        public int getContainerSize(){return 54;}
-        public boolean isEmpty(){return items.subList(0,54).stream().allMatch(ItemStack::isEmpty);}
-        public ItemStack getItem(int i){return items.get(i);}
-        public boolean canPlaceItem(int i,ItemStack s){return pending==null && !Vehicles.box(s).isEmpty();}
+    private final NonNullList<ItemStack> items = NonNullList.withSize(54, ItemStack.EMPTY);
+    private final NonNullList<ItemStack> record=NonNullList.withSize(1,ItemStack.EMPTY);
+    private final NonNullList<ItemStack> product=NonNullList.withSize(1,ItemStack.EMPTY);
+    private final NonNullList<ItemStack> inputs=NonNullList.withSize(36,ItemStack.EMPTY);
+    private int reserved=-1,remaining,printDuration,deliverySlot=-1;
+    private long jobId,deliveredAt;
+    private Berth station;
+    private CompoundTag deferredInputs;
+    private Workshop.Display assembly;
+    public Workshop.Display assembly(){return assembly;}
+    private boolean presenting(){
+        return deliverySlot>=0&&level!=null&&level.getGameTime()-deliveredAt<Workshop.REVEAL_TICKS;
+    }
+    private void showAssembly(CompoundTag n){
+        if(level==null||station==null||reserved<0&&!presenting())return;
+        var output=reserved>=0?product.get(0):items.get(deliverySlot);
+        if(output.isEmpty())return;
+        var info=new CompoundTag();
+        info.putLong("id",jobId);
+        info.putInt("duration",printDuration);
+        info.putBoolean("delivered",reserved<0);
+        info.putLong("finish",reserved<0?deliveredAt:level.getGameTime()+remaining);
+        info.put("station",station.write());
+        info.put("vehicle",Vehicles.display(Vehicles.box(output)));
+        n.put("assembly",info);
+    }
+    private CompoundTag deferredProduct;
+    private int freeSlot(){
+        for(int i=0;i<items.size();i++)if(i!=reserved&&items.get(i).isEmpty())return i;
+        return -1;
+    }
+    private void assemble(ServerPlayer p,String key){
+        if(reserved>=0){tell(p,"printing");return;}
+        int space=freeSlot();
+        if(space==-1){tell(p,"full");return;}
+        var order=Workshop.find(level,key);
+        if(order==null){tell(p,"recipeGone");return;}
+        int[] bill=order.allocate(p);
+        if(bill==null){tell(p,"materialsMissing");return;}
+        if(bays[0]==null||slots[0]!=-1){tell(p,"blocked");return;}
+        var sample=Vehicles.create(level,Vehicles.box(order.output()),worldPosition,bays[0]);
+        if(sample==null){tell(p,"recipeGone");return;}
+        // The fabrication stand can support a dry hull. Seaworthiness is checked at launch.
+        var envelope=VehicleGeometry.bounds(sample,sample.position());
+        if(!level.noCollision(null,envelope.deflate(.06))||
+                !level.getEntities((Entity)null,envelope,Vehicles::isVehicle).isEmpty()){
+            tell(p,"blocked");return;
+        }
+        var bag=p.getInventory();
+        inputs.clear();
+        for(int i=0;i<bill.length;i++)if(bill[i]>0)inputs.set(i,bag.removeItem(i,bill[i]));
+        bag.setChanged();p.containerMenu.broadcastChanges();
+        deliverySlot=-1;
+        station=Berth.read(bays[0].write());
+        jobId=revision+1;
+        reserved=space;remaining=printDuration=order.ticks();product.set(0,order.output());
+        sync();open(p);tell(p,"printStart");
+    }
+    private void printTick(){
+        if(reserved<0||product.get(0).isEmpty())return;
+        if(remaining>0){remaining--;setChanged();}
+        if(remaining>0)return;
+        int space=items.get(reserved).isEmpty()?reserved:freeSlot();
+        if(space<0)return;
+        items.set(space,product.set(0,ItemStack.EMPTY));
+        inputs.clear();
+        reserved=-1;deliverySlot=space;deliveredAt=level.getGameTime();
+        sync();
+    }
+    private final Container chest=new Rack(items,false), turntable=new Rack(record,true);
+    private final class Rack implements Container {
+        private final NonNullList<ItemStack> contents;
+        private final boolean disc;
+        Rack(NonNullList<ItemStack> contents,boolean disc){this.contents=contents;this.disc=disc;}
+        public int getContainerSize(){return contents.size();}
+        public boolean isEmpty(){return contents.stream().allMatch(ItemStack::isEmpty);}
+        public ItemStack getItem(int i){return contents.get(i);}
+        public boolean canPlaceItem(int i,ItemStack s){
+            return (disc||i!=reserved)&&i>=0&&i<contents.size()&&pending==null&&work==null&&(disc?Discs.accepts(s):Vehicles.accepts(s,level));
+        }
+        private void updated(int i){if(disc){
+            track=contents.get(0).isEmpty()?"off":"disc";
+            sync();
+        }else changed(i);}
         public int getMaxStackSize(){return 1;}
-        public void setItem(int i, ItemStack s){items.set(i,s); changed(i);}
+        public void setItem(int i,ItemStack s){
+            if(!s.isEmpty()&&(s.getCount()!=1||!canPlaceItem(i,s)))return;
+            contents.set(i,s);
+            updated(i);
+        }
         public ItemStack removeItem(int i,int amount){
-            ItemStack out=ContainerHelper.removeItem(items,i,amount);
-            if(!out.isEmpty()) changed(i);
+            ItemStack out=ContainerHelper.removeItem(contents,i,amount);
+            if(!out.isEmpty())updated(i);
             return out;
         }
-        public ItemStack removeItemNoUpdate(int i){ItemStack s=items.set(i,ItemStack.EMPTY); changed(i); return s;}
-        public void setChanged(){
-            for(int i=0;i<4;i++) if(slots[i]>=0 && items.get(slots[i]).isEmpty()) slots[i]=-1;
-            sync();
+        public ItemStack removeItemNoUpdate(int i){
+            ItemStack old=contents.set(i,ItemStack.EMPTY);
+            if(!old.isEmpty())updated(i);
+            return old;
         }
-        public boolean stillValid(Player p){return pending==null && valid(p) && permitted(p);}
-        public void clearContent(){for(int i=0;i<54;i++) items.set(i,ItemStack.EMPTY);setChanged();}
-    };
+        public void setChanged(){Hangar.this.setChanged();}
+        public boolean stillValid(Player p){return pending==null&&work==null&&valid(p)&&permitted(p);}
+        public void clearContent(){for(int i=0;i<contents.size();i++)removeItemNoUpdate(i);}
+    }
+    TerminalMenu menu(int id,net.minecraft.world.entity.player.Inventory inv,boolean disc){
+        init();
+        return new TerminalMenu(id,inv,disc?turntable:chest,disc,this);
+    }
+    void settings(ServerPlayer p){open(p,true);}
     protected Hangar(BlockPos pos,BlockState state){super(Sortie.TYPE.get(),pos,state);}
     public void setup(LivingEntity placer, Direction direction) {
         owner=placer.getUUID();outline=true;
@@ -110,6 +220,7 @@ public abstract class Hangar extends BlockEntity {
         bays[0].route.add(BlockPos.ZERO.relative(direction,18));
         sync();
     }
+    Player builder(){return owner==null?null:level.getPlayerByUUID(owner);}
     private boolean manager(Player p){return p.getUUID().equals(owner)||p.hasPermissions(2);}
     private boolean permitted(Player p){
         return manager(p)||access==2||access==1&&owner!=null&&p.getTeam()!=null
@@ -129,7 +240,8 @@ public abstract class Hangar extends BlockEntity {
         }
     }
     private void changed(int slot) {
-        for(int i=0;i<4;i++)if(slots[i]==slot) slots[i]=-1;
+        if(slot==deliverySlot)deliverySlot=-1;
+        for(int i=0;i<4;i++)if(slots[i]==slot) select(i,-1);
         sync();
     }
     public void sync(){
@@ -143,17 +255,34 @@ public abstract class Hangar extends BlockEntity {
         if(work!=null){p.displayClientMessage(Component.translatable("sortie.build."+work.stage(),work.percent()),true);return;}
         if(pending!=null){tell(p,"busy");return;}
         if(p.isShiftKeyDown()){
-            p.openMenu(new SimpleMenuProvider((id,inv,user)->ChestMenu.sixRows(id,inv,chest),Component.translatable("block.sortie.control_center")));
+            p.openMenu(new SimpleMenuProvider((id,inv,user)->menu(id,inv,false),Component.translatable("block.sortie.control_center")));
             return;
         }
         MARKERS.remove(p);
+        if(track.isEmpty())setTrack("default");
         // A stick opens the editor without first consuming a nearby vehicle.
-        if(!manual&&!p.getMainHandItem().is(Items.STICK))
+        if(reserved<0&&!manual&&!p.getMainHandItem().is(Items.STICK))
             for(int i=0;i<4;i++) if(slots[i]<0&&bays[i]!=null&&inArea(worldPosition.offset(bays[i].offset))) park(p,i);
-        open(p);
+        // Picking a saved formation back up releases its display. A disconnect,
+        // Escape or a failed edit cannot leave an uncommitted vehicle occupying a bay.
+        var draft=snapshot(true);
+        if(Arrays.stream(slots).anyMatch(slot->slot>=0)){
+            disband();
+            sync();
+            draft.putLong("rev",revision);
+        }
+        draft.putBoolean("manage",manager(p));
+        draft.putInt("access",access);
+        Network.reply(p,draft);
     }
-    private void open(ServerPlayer p){
+    private void disband(){
+        Arrays.fill(slots,-1);
+        Arrays.fill(crew,CrewAssignment.NONE);
+    }
+    private void open(ServerPlayer p){open(p,false);}
+    private void open(ServerPlayer p,boolean settings){
         CompoundTag n=snapshot(true);
+        if(settings)n.putBoolean("settings",true);
         n.putBoolean("manage",manager(p)); n.putInt("access",access);
         Network.reply(p,n);
     }
@@ -171,8 +300,8 @@ public abstract class Hangar extends BlockEntity {
         return insert(v,bay,null,false);
     }
     private boolean insert(Entity v,int bay,Berth berth,boolean picked){
-        if(pending!=null||!Vehicles.safe(v))return false;
-        int free=items.subList(0,54).indexOf(ItemStack.EMPTY);
+        if(pending!=null||reserved>=0||!Vehicles.safe(v))return false;
+        int free=freeSlot();
         if(free<0)return false;
         ItemStack stack=Vehicles.pack(v);
         var data=Vehicles.box(stack);
@@ -182,7 +311,7 @@ public abstract class Hangar extends BlockEntity {
             bays[bay]=berth;
             manual=true;
         }
-        if(bay>=0 && (picked||slots[bay]==-1))slots[bay]=free;
+        if(bay>=0 && (picked||slots[bay]==-1))select(bay,free);
         v.discard();
         sync();
         return true;
@@ -261,31 +390,50 @@ public abstract class Hangar extends BlockEntity {
     public static void handle(ServerPlayer p,Action a){
         if(p==null||!p.isAlive()||p.isSpectator())return;
         if(a.op()==Action.CAPTURE){capture(p,a);return;}
+        if(a.op()==Action.ROSTER){Squadron.refresh(p);return;}
+        if(a.op()==Action.ORDER){Squadron.command(p,a.a(),a.b());return;}
         if(a.op()==Action.SKIP){Departure.skip(p);return;}
         if(!p.level().hasChunkAt(a.center())||!(p.level().getBlockEntity(a.center()) instanceof Hangar h))return;
         h.init();
         if(!h.permitted(p)){tell(p,"denied");return;}
         if(h.work!=null||h.pending!=null){tell(p,"busy");return;}
         if(a.op()==Action.BOARD){
-            if(a.version()==h.revision&&a.a()>=0&&a.a()<4&&h.hit(p,a.a()))h.begin(p,a.a(),false);
+            if(a.version()==h.revision&&a.a()>=0&&a.a()<4&&h.hit(p,a.a()))h.begin(p,a.a(),null);
             return;
         }
         if(!h.valid(p))return;
-        if(a.version()!=h.revision){tell(p,"stale");h.open(p);return;}
+        if(a.op()==Action.REFRESH){
+            var snapshot=h.snapshot(true);
+            snapshot.putBoolean("refreshOnly",true);
+            snapshot.putBoolean("manage",h.manager(p));snapshot.putInt("access",h.access);
+            Network.reply(p,snapshot);return;
+        }
+        if(h.reserved>=0&&a.op()!=Action.DISC&&a.op()!=Action.TRACK){
+            tell(p,"printing");return;
+        }
+        if(a.version()!=h.revision){
+            tell(p,"stale");
+            h.open(p);
+            return;
+        }
         int bay=a.a(), slot=a.b();
         if(bay<0||bay>=4||slot< -1||slot>=54)return;
         switch(a.op()){
-            case Action.SELECT -> {
-                if(slot>=0){
-                    if(h.bays[bay]==null){tell(p,"route");return;}
-                    for(int i=0;i<4;i++)if(i!=bay&&h.slots[i]==slot){tell(p,"duplicate");return;}
-                    var vehicle=h.vehicle(slot,bay);
-                    if(vehicle==null || !VehicleGeometry.clear(vehicle,h.bays[bay],h.worldPosition,false)){tell(p,"blocked");return;}
-                }
-                h.slots[bay]=slot;
+            case Action.TRACK -> {
+                String key=a.key();
+                if(key.matches("off|disc|random|[a-f0-9]{64}"))h.setTrack(key);
+                return;
             }
-            case Action.SOLO -> Arrays.fill(h.slots,1,4,-1);
-            case Action.LAUNCH -> {h.begin(p,0,true);return;}
+            case Action.ASSEMBLE -> {h.assemble(p,a.key());return;}
+            case Action.SAVE,Action.LAUNCH -> {
+                if(!h.validPlan(p,a.plan()))return;
+                h.deliverySlot=-1;
+                if(a.op()==Action.LAUNCH){h.begin(p,0,a.plan());return;}
+                h.applyPlan(a.plan());h.sync();
+                var reply=new CompoundTag();
+                reply.putLong("parkedAt",h.worldPosition.asLong());
+                Network.reply(p,reply);return;
+            }
             case Action.REPAIR -> {
                 if(slot<0)return;
                 var v=h.vehicle(slot,0);
@@ -325,16 +473,8 @@ public abstract class Hangar extends BlockEntity {
                 h.access=Math.floorMod(h.access+(a.c()<0?-1:1),3);
             }
             case Action.DISC -> {
-                ItemStack disc=h.items.get(54);
-                if(!disc.isEmpty()){
-                    if(!p.getInventory().add(disc))return;
-                    h.items.set(54,ItemStack.EMPTY);
-                }else{
-                    var hand=p.getMainHandItem();
-                    var id=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(hand.getItem());
-                    if(!Platform.disc(hand)&&!id.getNamespace().equals("netmusic")){tell(p,"disc");return;}
-                    h.items.set(54,hand.split(1));
-                }
+                p.openMenu(new SimpleMenuProvider((id,inv,user)->h.menu(id,inv,true),Component.translatable("sortie.swapdisc")));
+                return;
             }
             default -> {return;}
         }
@@ -352,16 +492,44 @@ public abstract class Hangar extends BlockEntity {
         Vec3 end=p.pick(5,1,false).getLocation();
         return bounds(v).contains(start)||bounds(v).clip(start,end).isPresent();
     }
-    private void begin(ServerPlayer p,int bay,boolean launch){
-        if(slots[bay]<0||p.isPassenger()||p.isShiftKeyDown()||!p.getMainHandItem().isEmpty()){tell(p,"emptyhand");return;}
+    private void applyPlan(DispatchPlan plan){
+        for(int i=0;i<4;i++){
+            slots[i]=plan.get(i).slot();
+            crew[i]=plan.get(i).pilot();
+        }
+    }
+    private boolean validPlan(ServerPlayer p,DispatchPlan plan){
+        var used=new HashSet<Integer>();
+        var boxes=new ArrayList<AABB>();
+        if(plan.get(0).slot()<0){tell(p,"route");return false;}
+        for(int i=0;i<4;i++){
+            var row=plan.get(i);
+            int slot=row.slot();
+            if(slot< -1||slot>=items.size()||(slot<0||i==0)&&row.pilot().enabled()){tell(p,"blocked");return false;}
+            if(slot==-1)continue;
+            if(!used.add(slot)){tell(p,"duplicate");return false;}
+            if(bays[i]==null){tell(p,"route");return false;}
+            if(items.get(slot).isEmpty()){tell(p,"stale");return false;}
+            var v=vehicle(slot,i);
+            if(v==null||!VehicleGeometry.clear(v,bays[i],worldPosition,false)){tell(p,"blocked");return false;}
+            var box=bounds(v);
+            if(boxes.stream().anyMatch(box::intersects)){tell(p,"blocked");return false;}
+            boxes.add(box);
+        }
+        return true;
+    }
+    private void begin(ServerPlayer p,int bay,DispatchPlan draft){
+        boolean launch=draft!=null;
+        if((!launch&&slots[bay]<0)||p.isPassenger()||p.isShiftKeyDown()||!p.getMainHandItem().isEmpty()){tell(p,"emptyhand");return;}
         var units=new ArrayList<Entity>();
         var endpoints=new ArrayList<AABB>();
         var reserved=new HashSet<Integer>();
         Entity[] fleet=new Entity[4];
         for(int i=0;i<4;i++){
-            if(slots[i]<0||(!launch&&i!=bay))continue;
-            if(!reserved.add(slots[i])||bays[i]==null){tell(p,"duplicate");return;}
-            var v=vehicle(slots[i],i);
+            int index=launch?draft.get(i).slot():slots[i];
+            if(index<0||(!launch&&i!=bay))continue;
+            if(!reserved.add(index)||bays[i]==null){tell(p,"duplicate");return;}
+            var v=vehicle(index,i);
             if(v==null||!Vehicles.safe(v)||Vehicles.seats(v)<1||!VehicleGeometry.clear(v,bays[i],worldPosition,launch)
                     ||units.stream().anyMatch(u->bounds(u).intersects(bounds(v)))){tell(p,"blocked");return;}
             if(launch){
@@ -373,6 +541,7 @@ public abstract class Hangar extends BlockEntity {
             }
             units.add(v);fleet[i]=v;
         }
+        if(launch)applyPlan(draft);
         var lead=fleet[bay];
         pendingBay=bay; pending=lead.getUUID(); pilot=p.getUUID(); sortie=launch; deadline=level.getGameTime()+400;
         // Spawn once, then commit the entire manifest only after the driver is seated.
@@ -413,6 +582,7 @@ public abstract class Hangar extends BlockEntity {
             var reply=new CompoundTag();reply.putBoolean("depart",false);Network.reply(sp,reply);
         }
         if(v!=null&&v.getPersistentData().contains("SortiePending"))v.discard();
+        if(sortie)disband();
         pending=pilot=null; sync();
     }
     private void checkMount(){
@@ -452,23 +622,27 @@ public abstract class Hangar extends BlockEntity {
             int order=0;
             for(int i=0;i<4;i++)if(batch[i]!=null){
                 unlock(batch[i]);
+                if(sortie&&i>0&&crew[i].enabled())Squadron.assign(batch[i],pilot,batch[0].getUUID(),i,crew[i]);
                 if(sortie)Departure.start(batch[i],worldPosition,bays[i],order++,i==0?pilot:null);
                 items.set(slots[i],ItemStack.EMPTY);
-                slots[i]=-1;staging[i]=null;
+                select(i,-1);staging[i]=null;
             }
             pending=pilot=null;
             sync();
-            CompoundTag reply=new CompoundTag(); reply.putBoolean("depart",sortie);Network.reply(sp,reply);
+            CompoundTag reply=new CompoundTag();
+            reply.putBoolean("depart",sortie);
+            if(sortie)reply.merge(Squadron.remember(sp,batch));
+            Network.reply(sp,reply);
         }
     }
     private int pendingBay;
     public void tick(){
         if(level.isClientSide){VISIBLE.add(this);return;}
         RampService.track(this);
-        init();
+        init();printTick();
         if(work!=null&&owner!=null&&level.getPlayerByUUID(owner) instanceof ServerPlayer p
                 &&work.tick((ServerLevel)level,p,this)){work=null;sync();}
-        if(work==null)doors.tick(pending!=null&&sortie);
+        if(work==null)doors.tick(pending!=null&&sortie||presenting()&&level.getGameTime()-deliveredAt>=12);
         if(pending!=null)checkMount();
     }
     public void breakOpen(){
@@ -478,19 +652,39 @@ public abstract class Hangar extends BlockEntity {
             if(pending!=null)cancel(((ServerLevel)level).getEntity(pending));
         }
         for(ItemStack s:items)if(!s.isEmpty())Containers.dropItemStack(level,worldPosition.getX(),worldPosition.getY(),worldPosition.getZ(),s);
-        items.clear();
+        if(!record.get(0).isEmpty())Containers.dropItemStack(level,worldPosition.getX(),worldPosition.getY(),worldPosition.getZ(),record.get(0));
+        for(var input:inputs)if(!input.isEmpty())Containers.dropItemStack(level,worldPosition.getX(),worldPosition.getY(),worldPosition.getZ(),input);
+        inputs.clear();product.clear();reserved=-1;items.clear();record.clear();
     }
     private void init(){
-        if(deferred!=null&&level!=null){Platform.load(deferred,items,level);deferred=null;}
+        if(deferred!=null&&level!=null){
+            items.clear();record.clear();
+            Platform.load(deferred,items,level);
+            Platform.load(deferredDisc,record,level);
+            product.clear();
+            if(deferredProduct!=null)Platform.load(deferredProduct,product,level);
+            inputs.clear();
+            if(deferredInputs!=null)Platform.load(deferredInputs,inputs,level);
+            deferredInputs=null;
+            if(product.get(0).isEmpty())reserved=-1;
+            deferredProduct=null;deferred=null;deferredDisc=null;
+        }
     }
     private CompoundTag plan(){
         CompoundTag n=new CompoundTag();
         doors.write(n);
+        n.putString("track",track);
+        if(reserved>=0){
+            n.putInt("printingSlot",reserved);
+            n.putInt("printingLeft",remaining);
+            if(level!=null)n.putLong("printingUntil",level.getGameTime()+remaining);
+        }
         n.putBoolean("manual",manual);
         if(cornerA!=null&&cornerB!=null){
             n.putLong("cornerA",cornerA.asLong());n.putLong("cornerB",cornerB.asLong());
         }
-        n.putBoolean("outline",outline);n.putLong("pos",worldPosition.asLong());n.putLong("rev",revision);n.putIntArray("slots",slots);
+        n.putBoolean("outline",outline);n.putLong("pos",worldPosition.asLong());n.putLong("rev",revision);n.putIntArray("slots",slots.clone());
+        for(int i=1;i<4;i++)if(slots[i]>=0&&crew[i].enabled())n.put("pilot"+i,crew[i].write());
         for(int i=0;i<4;i++)if(bays[i]!=null)n.put("bay"+i,bays[i].write());
         return n;
     }
@@ -498,12 +692,20 @@ public abstract class Hangar extends BlockEntity {
         init();
         CompoundTag n=plan();
         n.putBoolean("view",true);
+        showAssembly(n);
         if(work!=null){var job=work.save();job.putBoolean("paused",job.getBoolean("paused")||owner==null||level.getPlayerByUUID(owner)==null);n.put("build",job);}
         for(int i=0;i<4;i++) if(slots[i]>=0&&(pending==null||i!=pendingBay&&staging[i]==null))
             n.put("shown"+i,Vehicles.display(Vehicles.box(items.get(slots[i]))));
         if(full){
             for(int i=0;i<54;i++)if(!items.get(i).isEmpty())n.put("item"+i,Vehicles.box(items.get(i)));
-            Platform.save(n,NonNullList.of(ItemStack.EMPTY,items.get(54)),level);
+        }
+        if(full)Platform.save(n,record,level);
+        else if((track.equals("disc")||track.equals("random"))&&!record.get(0).isEmpty()){
+            var cue=new CompoundTag();
+            var sound=NonNullList.withSize(1,ItemStack.EMPTY);
+            sound.set(0,Discs.playback(record.get(0)));
+            Platform.save(cue,sound,level);
+            n.put("playback",cue);
         }
         return n;
     }
@@ -517,11 +719,26 @@ public abstract class Hangar extends BlockEntity {
             n.putBoolean("awaitFirstTick",awaitFirstTick);
             for(int i=1;i<4;i++)if(staging[i]!=null)n.putUUID("staging"+i,staging[i]);
             n.putUUID("pending",pending);n.putUUID("pilot",pilot);n.putLong("until",deadline);n.putBoolean("team",sortie);n.putInt("reserved",pendingBay);}
-        if(deferred!=null)n.put("inventory",deferred.copy());
-        else {var inv=new CompoundTag();Platform.save(inv,items,level);n.put("inventory",inv);}
+        if(reserved>=0){
+            var result=new CompoundTag();
+            if(deferredProduct!=null)result=deferredProduct.copy();else Platform.save(result,product,level);
+            n.put("printProduct",result);
+            var parts=new CompoundTag();
+            if(deferredInputs!=null)parts=deferredInputs.copy();else Platform.save(parts,inputs,level);
+            n.put("printInputs",parts);
+            if(station!=null)n.put("printStation",station.write());
+            n.putInt("printDuration",printDuration);n.putLong("jobId",jobId);
+        }
+        if(deferred!=null){
+            n.put("inventory",deferred.copy());n.put("turntable",deferredDisc.copy());
+        }else{
+            var inv=new CompoundTag();Platform.save(inv,items,level);n.put("inventory",inv);
+            var disc=new CompoundTag();Platform.save(disc,record,level);n.put("turntable",disc);
+        }
     }
     protected void read(CompoundTag n){
         doors.read(n);
+        track=n.getString("track");
         manual=n.getBoolean("manual");
         cornerA=n.contains("cornerA")?BlockPos.of(n.getLong("cornerA")):null;
         cornerB=n.contains("cornerB")?BlockPos.of(n.getLong("cornerB")):null;
@@ -529,10 +746,14 @@ public abstract class Hangar extends BlockEntity {
         int[] s=n.getIntArray("slots");
         for(int i=0;i<4;i++){
             slots[i]=s.length>i&&s[i]>=0&&s[i]<54?s[i]:-1;
+            crew[i]=i>0&&slots[i]>=0?CrewAssignment.read(n.getCompound("pilot"+i)):CrewAssignment.NONE;
             bays[i]=n.contains("bay"+i)?Berth.read(n.getCompound("bay"+i)):null;
             publicBoxes[i]=n.getCompound("shown"+i);
         }
         if(n.getBoolean("view")){
+            assembly=Workshop.Display.from(n);
+            broadcast.clear();
+            playback=n.contains("playback")?n.getCompound("playback"):null;
             if(n.contains("build")){
                 var job=n.getCompound("build");
                 if(previewWork==null||leaving){previewWork=Construction.read(job);lastSample=0;leaving=false;}
@@ -545,6 +766,15 @@ public abstract class Hangar extends BlockEntity {
             }
             return;
         }
+        reserved=n.contains("printingSlot")?n.getInt("printingSlot"):-1;
+        if(reserved<0||reserved>=items.size())reserved=-1;
+        remaining=n.getInt("printingLeft");
+        printDuration=Math.max(1,n.getInt("printDuration"));
+        jobId=n.getLong("jobId");
+        station=n.contains("printStation")?Berth.read(n.getCompound("printStation")):null;
+        deliverySlot=-1;
+        deferredInputs=n.getCompound("printInputs");
+        deferredProduct=n.getCompound("printProduct");
         work=n.contains("construction")?Construction.read(n.getCompound("construction")):null;
         if(n.hasUUID("owner"))owner=n.getUUID("owner");
         access=n.getInt("access");
@@ -553,6 +783,6 @@ public abstract class Hangar extends BlockEntity {
             for(int i=1;i<4;i++)if(n.hasUUID("staging"+i))staging[i]=n.getUUID("staging"+i);
             pending=n.getUUID("pending");pilot=n.getUUID("pilot");deadline=n.getLong("until");sortie=n.getBoolean("team");pendingBay=n.getInt("reserved");
         }
-        deferred=n.getCompound("inventory");init();
+        deferred=n.getCompound("inventory");deferredDisc=n.getCompound("turntable");init();
     }
 }

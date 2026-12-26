@@ -5,5 +5,5 @@
   "package": "com.kltyton.sortie.compat.lumenfx",
   "compatibilityLevel": "JAVA_17",
   "mixins": ["LimitlessBoardingMixin"],
-  "client": ["PreviewLookupMixin", "GlazingShaderMixin", "LuoyuTrackerMixin"]
+  "client": ["PreviewLookupMixin", "GlazingShaderMixin", "LuoyuTrackerMixin", "LimitlessRollingMixin", "LimitlessWheelMixin", "FormationRenderMixin", "LimitlessModelMixin", "LimitlessBakeMixin", "LimitlessPoseMixin"]
 }

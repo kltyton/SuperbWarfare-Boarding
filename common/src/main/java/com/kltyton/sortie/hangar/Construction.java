@@ -101,7 +101,7 @@ final class Construction {
         tag.putLong("start",design.origin.asLong());tag.putInt("dir",design.forward.get2DDataValue());
         tag.putBoolean("sloped",design.sloped);
         tag.putBoolean("dock",design.dock);tag.putInt("time",clock);tag.putInt("step",index);
-        tag.putInt("schedule",2);tag.putBoolean("paused",stalled);
+        tag.putBoolean("paused",stalled);
         return tag;
     }
     static Construction read(CompoundTag tag){
@@ -111,11 +111,8 @@ final class Construction {
         return job;
     }
     void update(CompoundTag tag){
-        // An earlier schedule used different batch boundaries. Replay the
-        // idempotent plan to pick up any unfinished cells, never reuse an old index.
-        boolean legacy=tag.getInt("schedule")<2;
-        clock=legacy?0:Math.max(0,Math.min(duration,tag.getInt("time")));
-        index=legacy?0:Math.max(0,tag.getInt("step"));
+        clock=Math.max(0,Math.min(duration,tag.getInt("time")));
+        index=Math.max(0,tag.getInt("step"));
         stalled=tag.getBoolean("paused");
     }
     private static double smooth(double t){

@@ -59,6 +59,41 @@ final class FlightOverlay {
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,RenderingHints.VALUE_FRACTIONALMETRICS_ON);
     }
+    void dialScale(double aspect){
+        g.translate(640,360);
+        g.scale(Math.min(1280./720/aspect,1280./800),Math.min(1,aspect*720./800));
+        g.translate(-640,-360);
+    }
+    void arc(int cx,int cy,int inner,int outer,double angle,double extent,int argb){
+        double mid=(outer+inner)/2.;
+        g.setColor(new Color(argb,true));
+        g.setStroke(new BasicStroke(outer-inner,BasicStroke.CAP_BUTT,BasicStroke.JOIN_ROUND));
+        g.draw(new java.awt.geom.Arc2D.Double(cx-mid,cy-mid,mid*2,mid*2,90-angle,-extent,java.awt.geom.Arc2D.OPEN));
+    }
+    void centered(String title,int cx,int y,int size,int max,int color){
+        String value=trim(title,size,max);
+        text(value,cx-width(value,size)/2,y,size,color);
+    }
+    void emblem(BufferedImage png,int x,int y,int diameter){
+        double scale=(double)diameter/Math.max(png.getWidth(),png.getHeight());
+        int dx=(int)(png.getWidth()*scale),dy=(int)(png.getHeight()*scale);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.drawImage(png,x+(diameter-dx)/2,y+(diameter-dy)/2,dx,dy,null);
+    }
+    void title(GuiGraphics gui,int width,int height,float alpha,int visible){
+        gui.flush();RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();
+        RenderSystem.setShaderColor(1,1,1,alpha);
+        if(visible==2){
+            gui.enableScissor(0,0,width*262/1280,height);
+            gui.blit(id,0,0,width,height,0f,0f,w,h,w,h);
+            gui.disableScissor();
+            gui.enableScissor(width*262/1280,0,width,height*501/720);
+        }
+        if(visible==1)gui.enableScissor(0,0,width*262/1280,height);
+        gui.blit(id,0,0,width,height,0f,0f,w,h,w,h);
+        if(visible<3)gui.disableScissor();
+        RenderSystem.setShaderColor(1,1,1,1);RenderSystem.disableBlend();
+    }
     void vignette(){
         var clear=new Color(4,13,22,0);
         for(int x:new int[]{0,1280}){

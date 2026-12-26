@@ -1,21 +1,24 @@
 package com.kltyton.sortie.client;
 
+import com.kltyton.sortie.hangar.CrewAssignment;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.resources.PlayerSkin;
 
-// Delegate at draw time so asynchronously loaded skins, slim geometry and local
-// skin providers are identical to the actual player.
-final class Pilot extends Actor {
-    Pilot(ClientLevel level,GameProfile profile){super(level,profile);}
-    void outfit(){
-        var p=Minecraft.getInstance().player;
-        getEntityData().set(DATA_PLAYER_MODE_CUSTOMISATION,p.getEntityData().get(DATA_PLAYER_MODE_CUSTOMISATION));
-        for(var slot:new net.minecraft.world.entity.EquipmentSlot[]{net.minecraft.world.entity.EquipmentSlot.CHEST,
-                net.minecraft.world.entity.EquipmentSlot.LEGS,net.minecraft.world.entity.EquipmentSlot.FEET}){
-            setItemSlot(slot,p.getItemBySlot(slot).copy());
-        }
+/** A local radio portrait. Never joins the player list or opens a voice channel. */
+public final class Pilot extends Actor {
+    private final CrewAssignment crew;
+    public Pilot(ClientLevel level,GameProfile profile,CrewAssignment spec){
+        super(level,profile);
+        crew=spec;
+        orient(157,171,-3);
     }
-    @Override public PlayerSkin getSkin(){return Minecraft.getInstance().player.getSkin();}
+    static ResourceLocation playerSkin(){return Minecraft.getInstance().player.getSkin().texture();}
+    static boolean playerSlim(){return Minecraft.getInstance().player.getSkin().model()==PlayerSkin.Model.SLIM;}
+    @Override public PlayerSkin getSkin(){
+        return new PlayerSkin(PilotRenderer.texture(crew.skin(),crew.slim()),null,null,null,
+                crew.slim()?PlayerSkin.Model.SLIM:PlayerSkin.Model.WIDE,false);
+    }
 }

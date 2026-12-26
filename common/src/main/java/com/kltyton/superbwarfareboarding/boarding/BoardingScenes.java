@@ -179,9 +179,9 @@ public final class BoardingScenes {
             });
             var door = route.door();
             if (door == null) {
-                scene = playSafe(subject, new SceneId(ANIMATION_FILE, route.profile().animation()), binding, options);
+                scene = playSafe(subject, BoardingClips.select(vehicle, ANIMATION_FILE, route.profile().animation()), binding, options);
             } else {
-                scene = playSafe(subject, new SceneId(DOOR_FILE, door.animation(vehicle)), binding, options);
+                scene = playSafe(subject, BoardingClips.select(vehicle, DOOR_FILE, door.animation(vehicle)), binding, options);
             }
             if (!playing(scene)) mount();
         }

@@ -11,11 +11,22 @@ import org.ywzj.vehicle.api.YwzjVehicleAPI;
 import org.ywzj.vehicle.api.entity.ICustomVehicle;
 import org.ywzj.vehicle.entity.vehicle.*;
 import org.ywzj.vehicle.item.VehicleSpawnItem;
+import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 
 // This class is resolved only when ywzj_vehicle is present. An entity type alone
 // is insufficient: all custom models of one family can share a single type.
 final class Limitless {
     static float bank(Entity v,float t){return ((AbstractVehicle)v).getViewZRot(t);}
+    static void gear(Entity e,boolean up){
+        if(e instanceof FixedWingVehicle plane&&plane.landingGear!=null&&plane.isLandingGearUp()!=up)
+            plane.landingGear.setOn(up);
+    }
+    static void level(Entity e){
+        var v=(AbstractVehicle)e;
+        v.xRotO=0;
+        v.setZRot(0);
+        v.zRotO=0;
+    }
     static void settle(Entity e){
         // AbstractVehicle shadows Entity's previous rotation fields. Parked
         // models never tick, so rotYXZ(partialTick) would rewind every frame.
@@ -45,6 +56,26 @@ final class Limitless {
         if(e instanceof TrackedVehicle)return "TANK";
         return "WHEEL";
     }
+    static int fire(Entity e,WingPilot pilot,Vec3 point){
+        var v=(AbstractVehicle)e;
+        int status=0;
+        for(var part:v.getPartUnits())if(part instanceof WeaponUnit gun&&!gun.indexedWeapons.isEmpty()){
+            gun.aim(point);
+            for(int i=0;i<gun.indexedWeapons.size();i++){
+                var weapon=gun.indexedWeapons.get(i);
+                String id=String.valueOf(weapon.getSerializeId()).toLowerCase(java.util.Locale.ROOT);
+                if(id.contains("nuke")||id.contains("nuclear")||id.contains("bomb")||id.contains("flare"))continue;
+                if(!weapon.hasAmmo()){status=-1;continue;}
+                if(weapon.getReloadTime()>0)continue;
+                var aim=gun.aimContexts();
+                if(aim.isEmpty()||aim.get(0).from==null)continue;
+                if(gun.worldVec().normalize().dot(point.subtract(aim.get(0).from).normalize())<.9976)continue;
+                gun.shoot(i,aim,pilot);
+                return (int)Math.min(1200,Math.max(2,(weapon.getShootInterval()+49)/50));
+            }
+        }
+        return status;
+    }
     static void drive(Entity e,boolean f,boolean l,boolean r,boolean u,boolean d){
         var v=(AbstractVehicle)e;
         var c=v.controlUnit;
@@ -61,6 +92,10 @@ final class Limitless {
             }
         }
         return box;
+    }
+    static boolean known(String name){
+        var id=ResourceLocation.tryParse(name);
+        return id!=null&&YwzjVehicleAPI.getVehicleDataManager().getVehicleData(id).isPresent();
     }
     static Entity create(Level level,CompoundTag box,Vec3 spot,float yaw) {
         var id=ResourceLocation.tryParse(box.getString("EntityType"));

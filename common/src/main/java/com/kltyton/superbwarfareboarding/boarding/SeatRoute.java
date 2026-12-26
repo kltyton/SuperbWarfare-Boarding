@@ -139,11 +139,11 @@ final class SeatRoute {
             strideTicks = WALK_STRIDE_TICKS;
         } else if (distance > RUN_THRESHOLD) {
             running = true;
-            strides = Mth.clamp((int) Math.ceil(distance / RUN_STRIDE_LENGTH), 2, MAX_RUN_STRIDES);
+            strides = Mth.clamp((int) Math.round(distance / RUN_STRIDE_LENGTH), 2, MAX_RUN_STRIDES);
             strideTicks = RUN_STRIDE_TICKS;
         } else {
             running = false;
-            strides = Mth.clamp((int) Math.ceil(distance / WALK_STRIDE_LENGTH), 1, MAX_WALK_STRIDES);
+            strides = Mth.clamp((int) Math.round(distance / WALK_STRIDE_LENGTH), 1, MAX_WALK_STRIDES);
             strideTicks = WALK_STRIDE_TICKS;
         }
         mountMotion = planMount(strides == 0 ? start : entrance);
@@ -273,7 +273,7 @@ final class SeatRoute {
             float tangent = travelYaw(time, entryFacing);
             float towardPortal = portalAimLocal != null
                     ? heading(pos, EntryPath.toWorld(vehicle, portalAimLocal), entryFacing) : entryFacing;
-            float walkYaw = Mth.rotLerp((float) smooth((time - 0.24) / 0.10), entryFacing, tangent);
+            float walkYaw = Mth.rotLerp((float) smooth((time - (profile == BoardingProfile.COCKPIT ? 0.35 : 0.24)) / 0.10), entryFacing, tangent);
             float openYaw = Mth.rotLerp((float) smooth((time - 0.48) / 0.12), walkYaw, towardPortal);
             float finalYaw = Mth.rotLerp((float) smooth((time - 0.72) / 0.16), openYaw, seatYaw);
             return oriented(pos, finalYaw);
@@ -347,8 +347,8 @@ final class SeatRoute {
 
     private double walkDistance() {
         double total = strides * strideTicks;
-        double duration = Math.max(4.0, total - FACE_PATH_TICKS - FACE_ENTRANCE_TICKS);
-        double t = Mth.clamp((vehicle.level().getGameTime() - startedAt - FACE_PATH_TICKS) / duration, 0, 1);
+        double duration = Math.max(4.0, total);
+        double t = Mth.clamp((vehicle.level().getGameTime() - startedAt) / duration, 0, 1);
         double accelRamp = running ? Math.min(0.16, 3.0 / duration) : Math.min(0.18, 2.0 / duration);
         double brakeRamp = running ? Math.min(0.24, 5.0 / duration) : Math.min(0.20, 2.5 / duration);
         double area = 1.0 - 0.5 * (accelRamp + brakeRamp);

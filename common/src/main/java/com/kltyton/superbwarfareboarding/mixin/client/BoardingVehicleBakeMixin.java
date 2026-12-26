@@ -1,5 +1,6 @@
 package com.kltyton.superbwarfareboarding.mixin.client;
 
+import com.kltyton.sortie.client.AssemblyParts;
 import com.atsuishio.superbwarfare.resource.model.VehicleModelReloadListener;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.resource.pojo.BedrockModelPOJO;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.baked.BakedBedrockModel;
@@ -39,6 +40,13 @@ abstract class BoardingVehicleBakeMixin {
                                                                @Local(argsOnly = true) ResourceManager manager,
                                                                @Local(index = 10) ResourceLocation location) {
         var gson = ((VehicleModelReloadListener) (Object) this).getGson();
-        return original.call(BoardingGeometry.prepare(model, location, manager, gson), options);
+        if(location.getNamespace().equals("superbwarfare")&&location.getPath().endsWith("j_16.geo.json")){
+            // Without these hinges the baker merges the deployed struts into the fuselage.
+            var keep=new HashSet<>(options.preservedBonePatterns());
+            keep.add(java.util.regex.Pattern.compile("qqlj|qljyyg|qjljcg|group(?:2|3|4|5|8|9|10|11|12)"));
+            options=options.withPreservedBonePatterns(keep);
+        }
+        var prepared=BoardingGeometry.prepare(model,location,manager,gson);
+        return AssemblyParts.source(original.call(prepared,options),prepared,options);
     }
 }
