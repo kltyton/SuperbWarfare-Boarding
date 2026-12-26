@@ -1,0 +1,27 @@
+repositories { maven { url = uri('https://maven.maxhenkel.de/repository/public') } }
+def legacy = loader == 'forge'
+def runtime = legacy ? 'modRuntimeOnly' : 'runtimeOnly'
+def withLimitless = providers.gradleProperty("withLimitless").isPresent()
+def lv = "maven.modrinth:limitless-vehicle:" + (legacy ? "qWQIR286" : "WQ8dlgiC")
+if (providers.gradleProperty("localMusicApi").isPresent()) {
+    def dir = file(property("localMusicApi"))
+    repositories.exclusiveContent {
+        forRepository { project.repositories.flatDir { dirs dir } }
+        filter { includeGroup 'sortie.limitless' }
+    }
+    lv = "sortie.limitless:ywzj_vehicle-${minecraft_version}-0.6.3:local"
+}
+configurations.create('limitlessDistribution') { transitive = false; canBeConsumed = false }
+dependencies {
+    add('limitlessDistribution', lv)
+    add(legacy ? 'modCompileOnly' : 'compileOnly', lv) { transitive = false }
+    if (withLimitless) add(runtime, lv) { transitive = false }
+    def musicVersion = legacy ? 'QbkPicTz' : 'ePPjVRpW'
+    if (providers.gradleProperty('localMusicApi').isPresent()) {
+        compileOnly files(new File(property('localMusicApi').toString(), "netmusic-${musicVersion}.jar"))
+    } else {
+        compileOnly("maven.modrinth:netmusic:${musicVersion}") { transitive = false }
+    }
+    compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.5.0'
+}
+apply from: file('../../gradle/target-conventions/surfaces.gradle')

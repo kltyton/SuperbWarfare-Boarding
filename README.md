@@ -1,41 +1,29 @@
 <div align="center">
 
-<img src="docs/publishing/artwork/superb-warfare-boarding-icon-256.png" width="128" alt="Superb Warfare: Boarding Icon" />
+<img src="docs/publishing/artwork/superb-warfare-boarding-icon-256.png" width="112" alt="Boarding" />
 
-# Superb Warfare: Boarding (卓越前线：登乘演出)
+# Boarding 2.0 · 登乘演出
 
-**Model-anchored boarding animations, vehicle-specific riding poses, and physical door/hatch interactions for Superb Warfare vehicles, powered by [AnimCue](https://github.com/kltyton/AnimCue).**
-
-[English](README.md) | [简体中文](README_zh.md) | [Publishing Descriptions & Release Notes](docs/publishing/RELEASE_DESCRIPTIONS.md)
+English | [简体中文](README_zh.md) | [Hangar guide in Chinese](docs/boarding-2.0.md)
 
 </div>
 
----
+Select a vehicle inside your own hangar, watch the crew prepare it, climb aboard and take control after taxiing out. Install Superb Warfare, Limitless Vehicle or both.
 
-<p align="center">
-  <img src="docs/publishing/screenshots/showcase-grid.png" width="100%" alt="Superb Warfare: Boarding Showcase Grid" />
-</p>
+## Hangars and departures
 
-## Overview
+- Preview a hangar kit before construction, or place a control center for a custom garage or dock. Hold a stick when opening the console, press B and mark opposite corners or pick a parked vehicle.
+- Sneak and interact for 54 storage slots. Interact normally to view vehicle condition, ammunition and equipment. Press X to leave a vehicle on display, B for routes and access, or M for audio and language.
+- Assign up to four vehicles. The door opens for the group and closes once clear. Uncrewed vehicles follow their routes and park for other players.
+- Choose local Ogg Vorbis tracks or records. Crew speech supports English, Chinese and Japanese. Optional integrations include Simple Voice Chat portraits, Net Music discs, LumenFX materials and Luoyu rain effects.
 
-**Superb Warfare: Boarding** (mod ID: `superbwarfare_boarding`) brings fluid, model-anchored boarding & dismounting sequences and custom seated riding poses to rideable vehicles from **Superb Warfare**, powered by **AnimCue** (`interactive_animation`).
+## Requirements
 
-Right-click any rideable Superb Warfare vehicle as usual:
+Use Forge 47.4.22+ on Minecraft 1.20.1 with Java 17, or NeoForge 21.1.248+ on Minecraft 1.21.1 with Java 21. Install [AnimCue](https://github.com/kltyton/AnimCue) 0.4.1, PAL More Rotation 1.3.0 and their matching animation libraries on both sides. Install the dependencies for your choice of Superb Warfare 0.8.9.2 or Limitless Vehicle 0.6.3. Back up the world and replace both earlier Boarding and standalone Sortie jars. Music is supplied locally.
 
-- **Fluid Gaits & Surface-Aware Routing**: Walks naturally for short approaches and sprints athletically over longer distances, automatically routing around vehicle hoods, wings, tracks, and obstacles using each vehicle's true visual model geometry and in-game scale.
-- **3-Tier Blocked-Entry Fallback (GTA-Style Slide-In)**: If your nearest door is blocked by terrain or walls, the player automatically routes to an accessible alternate door and slides across to the target seat; if every entrance is completely blocked, the interaction seamlessly falls back to native instant mounting so you never get stuck.
-- **Model-Anchored Climbs, Doors & Hatches**: Every vehicle class follows trajectories aligned to its stock model parts—swinging cab doors, 4-rung steel ladders, tall vertical airship ladders, landing-gear tires, armored rear doors, hull & turret hatches, fighter LERX wing roots, and sliding/hinged canopies.
-- **Custom Seated Riding Poses**: Replaces the stiff vanilla straight-legged sitting posture with tailored bent-knee poses for steering wheels, fighter/helicopter flight sticks, tank/turret crews, open seats, emplacements, and wheelchairs.
-- **Physical Door & Hatch Closing on Dismount**: On stationary dismount, players step cleanly down onto safe ground, turn to face open cab/rear doors or hatches, and physically push them shut before regaining normal control. Moving, airborne, and ejection dismounts remain instant.
-- **Hold-to-Skip with Compact Circular HUD**: Displays a compact AAA-style circular hold-to-skip ring and localized keybind hint in the bottom-right corner during playback. **Hold Interact (right-click) or Dismount (~0.5 s)** to skip directly into or out of the seat at any time with a live clockwise radial sweep, while filtering accidental single clicks.
-- **Smooth Cinematic Camera & Double-Sided Rendering**: First-person views orbit smoothly outside the vehicle during animations and return seamlessly without snapping; vehicle backface culling is temporarily disabled during playback so open doors and interiors render cleanly from every angle.
-- **Synchronized Audio**: Keyframe-aligned door/hatch open & close sounds, hull climb steps, seat settling, and block-material-aware footsteps.
+## Superb Warfare boarding gallery
 
-Superb Warfare's native locking, menus, vehicle tools, multi-seat controls, moving/airborne dismounts, and ejection behaviors remain completely intact.
-
----
-
-## In-Game Showcase
+These clips show vehicle-specific animations from earlier versions.
 
 | Pickup Door Boarding & Driving Pose | Pickup Dismount & Door Push-Shut |
 | :---: | :---: |
@@ -75,39 +63,17 @@ Superb Warfare's native locking, menus, vehicle tools, multi-seat controls, movi
 
 ---
 
-## Requirements
+## Building from source
 
-| Platform | Minecraft | Loader | Required Dependencies | Optional Limb/Torso Bending |
-| --- | --- | --- | --- | --- |
-| **NeoForge** | `1.21.1` | NeoForge `21.1.248+` | [AnimCue](https://github.com/kltyton/AnimCue) (`interactive_animation >= 0.1.1`), Superb Warfare (`>= 0.8.9.2`), GeckoLib, Kotlin for Forge | Player Animation Library (PAL) + PAL More Rotation |
-| **Forge** | `1.20.1` | Forge `47.4.22+` | [AnimCue](https://github.com/kltyton/AnimCue) (`interactive_animation >= 0.1.1`), Superb Warfare (`>= 0.8.9.2`), GeckoLib, Kotlin for Forge *(MixinExtras `0.3.6+` / `0.5.0+` is provided automatically at runtime by Superb Warfare or modpack game libraries)* | playerAnimator + bendy-lib + PAL More Rotation (Forge) |
+Run Gradle with JDK 25. Each target uses its own game toolchain.
 
-All dependencies are installed side-by-side (no Jar-in-Jar bundling).
-
----
-
-## Building from Source
-
-Run the Gradle wrapper from the target directory you want to build:
-
-```bash
-# NeoForge 1.21.1
-cd targets/neoforge-1.21.1
-../../gradlew build verifyDistribution
-
-# Forge 1.20.1
-cd targets/forge-1.20.1
-../../gradlew build verifyDistribution
+```powershell
+.\gradlew.bat -p targets/forge-1.20.1 build verifyDistribution
+.\gradlew.bat -p targets/neoforge-1.21.1 build verifyDistribution
 ```
 
-Optional Gradle properties for local builds:
-- `-PinteractiveAnimationJar=<path>` — point to a local AnimCue JAR for the matching loader/version.
-- `-PsuperbWarfareJar=<path>` — point to a local Superb Warfare JAR.
-- `-PpalMoreJar=<path>` — point to a local PAL More Rotation Forge 1.20.1 JAR when compiling the Forge target.
-
----
+Local dependency overrides include `-PinteractiveAnimationJar`, `-PsuperbWarfareJar` and `-PpalMoreJar`. For development runs, use `-PwithLimitless=true` to include Limitless Vehicle and `-PwithoutSuperb=true` to omit Superb Warfare at runtime. Both upstream archives are compile and material-generation inputs.
 
 ## License
 
-Licensed under the **GNU Lesser General Public License v3.0 or later** ([LGPL-3.0-or-later](LICENSE)).
-All vehicle models and textures are provided by your installed copy of Superb Warfare.
+Source code is licensed under [LGPL-3.0-or-later](LICENSE). The installed vehicle mods supply the original models and textures.

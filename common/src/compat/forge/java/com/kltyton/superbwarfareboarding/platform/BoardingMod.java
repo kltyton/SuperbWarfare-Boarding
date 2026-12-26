@@ -9,7 +9,13 @@ import net.minecraftforge.fml.common.Mod;
 @Mod("superbwarfare_boarding")
 public final class BoardingMod {
     public BoardingMod() {
-        BoardingScenes.initialize();
+        new com.kltyton.sortie.Sortie();
+        com.kltyton.superbwarfareboarding.boarding.BoardingClips.register();
+        if (com.kltyton.sortie.Platform.present("ywzj_vehicle")) {
+            MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) ->
+                    com.kltyton.sortie.hangar.LimitlessBoarding.shutdown(event.getServer()));
+        }
+        if (!com.kltyton.sortie.Platform.present("superbwarfare")) return;
         MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent event) -> {
             if (event.phase == TickEvent.Phase.END) BoardingScenes.tick(event.getServer());
         });

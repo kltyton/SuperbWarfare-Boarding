@@ -1,0 +1,26 @@
+// From a loader target, use -I ../../tools/verification/gametest.init.gradle runSortieCheck.
+// Without this init script the test classes and structure are outside production sources.
+allprojects {
+    afterEvaluate {
+        def id = project.findProperty('loader')
+        def dev = extensions.findByName(id == 'forge' ? 'legacyForge' : 'neoForge')
+        if (dev != null) {
+            def root = project.file("../../tools/verification/$id")
+            sourceSets.main.java.srcDir new File(root, 'java')
+            if (project.findProperty('skipConstruction') == 'true') {
+                sourceSets.main.java.exclude '**/ConstructionChecks.java'
+            }
+            sourceSets.main.resources.srcDir new File(root, 'resources')
+            if (project.findProperty('withLimitless') == 'true') {
+                sourceSets.main.java.srcDir new File(root, 'optional')
+            }
+            dev.runs.create('sortieCheck') {
+                server()
+                gameDirectory = new File(project.layout.buildDirectory.get().asFile, 'sortie-qa')
+                systemProperty id + '.gameTestServer', 'true'
+                systemProperty id + '.enabledGameTestNamespaces', 'sortie'
+                jvmArgument '-Xmx3G'
+            }
+        }
+    }
+}

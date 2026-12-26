@@ -165,6 +165,18 @@ final class SeatRoute {
         return VehicleMotion.accessJoints(vehicle, entrySeatIndex, null);
     }
 
+    void service(net.minecraft.server.level.ServerPlayer rider) {
+        Vec3 entry = EntryPath.toWorld(vehicle, entrance);
+        Vec3 seated = seatPosition(seat(entrySeatIndex));
+        var portal = forcedPortal != null ? forcedPortal : EntryPortal.resolve(vehicle, entrySeatIndex,
+                EntryPath.toLocal(vehicle, seated), entrance);
+        double height = portal != null && portal.exteriorStep() != null
+                ? EntryPath.toWorld(vehicle, portal.exteriorStep()).y - entry.y : seated.y - entry.y;
+        int duration = door == null ? profile.ticks() : door.durationTicks(vehicle);
+        com.kltyton.sortie.hangar.RampService.begin(rider, vehicle, entry, height,
+                strides * strideTicks, duration, false);
+    }
+
     int strides() {
         return strides;
     }

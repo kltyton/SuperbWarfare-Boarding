@@ -1,0 +1,107 @@
+{
+  "ywzj_vehicle:ah64d": {
+    "halfWidth": 5.84,
+    "height": 4.03,
+    "halfLength": 8
+  },
+  "ywzj_vehicle:ah_6": {
+    "halfWidth": 4.4238,
+    "height": 3.26,
+    "halfLength": 6.06
+  },
+  "ywzj_vehicle:assault_boat": {
+    "halfWidth": 1.2,
+    "height": 0.94,
+    "halfLength": 2.73
+  },
+  "ywzj_vehicle:atv_coyoto": {
+    "halfWidth": 1.3,
+    "height": 2.97,
+    "halfLength": 2.73
+  },
+  "ywzj_vehicle:atv_mrzr4": {
+    "halfWidth": 1.09,
+    "height": 2.52,
+    "halfLength": 2.62
+  },
+  "ywzj_vehicle:bgm_71_tow": {
+    "halfWidth": 0.74,
+    "height": 1.34,
+    "halfLength": 1.35
+  },
+  "ywzj_vehicle:cssa5": {
+    "halfWidth": 1.56,
+    "height": 4.56,
+    "halfLength": 4.05
+  },
+  "ywzj_vehicle:dump_truck": {
+    "halfWidth": 1.38,
+    "height": 3.4,
+    "halfLength": 4.68
+  },
+  "ywzj_vehicle:hiace": {
+    "halfWidth": 1.02,
+    "height": 2.42,
+    "halfLength": 3.13
+  },
+  "ywzj_vehicle:htf5980": {
+    "halfWidth": 2.47,
+    "height": 3.74,
+    "halfLength": 9.5
+  },
+  "ywzj_vehicle:j10c": {
+    "halfWidth": 5.01,
+    "height": 5.98,
+    "halfLength": 8.87
+  },
+  "ywzj_vehicle:j36": {
+    "halfWidth": 10.11,
+    "height": 5,
+    "halfLength": 12.91
+  },
+  "ywzj_vehicle:lav150": {
+    "halfWidth": 1.18,
+    "height": 2.66,
+    "halfLength": 3.31
+  },
+  "ywzj_vehicle:lav_ad": {
+    "halfWidth": 1.66,
+    "height": 3.85,
+    "halfLength": 4.66
+  },
+  "ywzj_vehicle:m1a2": {
+    "halfWidth": 2.07,
+    "height": 2.96,
+    "halfLength": 5.8
+  },
+  "ywzj_vehicle:motorcycle": {
+    "halfWidth": 0.45,
+    "height": 1.45,
+    "halfLength": 1.21
+  },
+  "ywzj_vehicle:quadcopter": {
+    "halfWidth": 0.75,
+    "height": 1.02,
+    "halfLength": 0.75
+  },
+  "ywzj_vehicle:rafale": {
+    "halfWidth": 5.25,
+    "height": 5.95,
+    "halfLength": 7.92
+  },
+  "ywzj_vehicle:z10": {
+    "halfWidth": 5.730499999999999,
+    "height": 4.03,
+    "halfLength": 7.85
+  },
+  "ywzj_vehicle:ztl11": {
+    "halfWidth": 1.52,
+    "height": 3.53,
+    "halfLength": 6.19
+  },
+  "ywzj_vehicle:ztz99a": {
+    "halfWidth": 1.8,
+    "height": 3.18,
+    "halfLength": 7.09
+  }
+}

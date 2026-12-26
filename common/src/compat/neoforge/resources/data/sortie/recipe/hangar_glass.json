@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "minecraft:light_gray_stained_glass"
+    }
+  ],
+  "result": {
+    "id": "sortie:hangar_glass",
+    "count": 1
+  }
+}

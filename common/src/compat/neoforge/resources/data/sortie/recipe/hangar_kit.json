@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "iii",
+    "rcr",
+    "rrr"
+  ],
+  "key": {
+    "i": {
+      "item": "minecraft:iron_block"
+    },
+    "r": {
+      "item": "minecraft:stone_bricks"
+    },
+    "c": {
+      "item": "sortie:control_center"
+    }
+  },
+  "result": {
+    "id": "sortie:hangar_kit",
+    "count": 1
+  }
+}

@@ -181,6 +181,13 @@ final class DismountRoute {
         return standingSeat;
     }
 
+    void service() {
+        var portal = EntryPortal.resolve(vehicle, seat, EntryPath.toLocal(vehicle, standingSeat), EntryPath.toLocal(vehicle, landing));
+        double height = portal != null && portal.exteriorStep() != null
+                ? EntryPath.toWorld(vehicle, portal.exteriorStep()).y - landing.y : standingSeat.y - landing.y;
+        com.kltyton.sortie.hangar.RampService.begin(player, vehicle, landing, height, 0, duration, true);
+    }
+
     Vec3 landingPosition() {
         return landing;
     }

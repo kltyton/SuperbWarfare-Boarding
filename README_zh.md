@@ -1,41 +1,34 @@
 <div align="center">
 
-<img src="docs/publishing/artwork/superb-warfare-boarding-icon-256.png" width="128" alt="卓越前线：登乘演出 图标" />
+<img src="docs/publishing/artwork/superb-warfare-boarding-icon-256.png" width="112" alt="登乘演出" />
 
-# 卓越前线：登乘演出 · Superb Warfare: Boarding
+# 登乘演出 · Boarding 2.0
 
-**基于 [合拍（AnimCue）](https://github.com/kltyton/AnimCue) 打造的卓越前线（Superb Warfare）全载具实景上下车与驾驶姿态演出附属模组。**
-
-[English](README.md) | [简体中文](README_zh.md) | [发布平台简介与更新日志](docs/publishing/RELEASE_DESCRIPTIONS.md)
+[English](README.md) | 简体中文 | [开发与操作说明](docs/boarding-2.0.md)
 
 </div>
 
----
+从自己搭建的机库选车，跟随地勤走到登机梯旁，登车、关舱、滑出，再接手驾驶。可单独安装卓越前线或永无止境，也可把两者的载具放在同一座库里。
 
-<p align="center">
-  <img src="docs/publishing/screenshots/showcase-grid.png" width="100%" alt="卓越前线：登乘演出 实机合集" />
-</p>
+## 从库内到跑道
 
-## 简介
+- 取出整库建造套件，确认蓝色投影后由地勤施工。自建库放置控制中心后，主手持木棍右键，按 B 进入[自由建造](docs/boarding-2.0.md#自由建造)。可指定两个对角划定库区，也可直接点选库内车辆。
+- 潜行右键打开 54 格库存。普通右键在当前世界选车，查看实际状态、弹药与装备展示。X 留车展示，B 编辑路线与权限，M 切换音乐和语言。
+- 最多四辆同时编组。库门在出库前开启，最后一辆离开后关闭。其余载具按各自路线滑出并留在终点，交给队友驾驶。
+- 选曲支持本地 OGG、唱片和云音乐播放机。地勤支持中英日语音。Simple Voice Chat 通话可带头像和距离失真。LumenFX 与落雨提供表面材质和雨痕。
 
-**卓越前线：登乘演出（Superb Warfare: Boarding）**（模组 ID：`superbwarfare_boarding`）为 **卓越前线（Superb Warfare）** 的可乘坐载具注入贴合原车真实几何的上下车演出动画与专属乘坐姿态，底层由 **合拍（AnimCue / `interactive_animation`）** 运行库驱动。
+## 安装与升级
 
-保持你原本的操作习惯，直接右击载具即可触发：
+| 游戏 | 加载器 | 运行环境 |
+| --- | --- | --- |
+| 1.20.1 | Forge 47.4.22+ | Java 17 |
+| 1.21.1 | NeoForge 21.1.248+ | Java 21 |
 
-- **自然步态与智能绕行**：近距离自然步行、远距离加速奔跑接近载具；基于各载具真实模型外轮廓与实机缩放自动绕开车头、机翼、履带与邻近障碍物，贴合车身表面攀爬登乘。
-- **三段式受阻兜底（GTA 式滑入）**：当目标一侧车门被方块或地形堵住时，优先自动切换另一侧可行车门登车并车内移位至目标座位；若所有入口均完全受阻，则无缝回退为卓越前线原生上车，绝不卡死或中断操作。
-- **贴合实车结构的登乘与梯攀**：根据每款载具的真实车门、金属脚踏板、斜钢梯、垂直攀爬梯、起落架轮胎、装甲后门、炮塔舱盖、车体舱盖、机翼边条与座舱盖设计专属路径与联动部件动画，并支持大型空艇与高车体载具的逐级攀爬。
-- **载具专属屈膝驾驶与乘坐姿态**：告别僵硬的原版伸腿坐姿，为方向盘驾驶、战斗机/直升机操纵杆、坦克/炮塔乘员、舰艇与露天座位、固定武器与轮椅分别定制自然屈膝与握持姿态。
-- **下车物理关门与关盖**：载具停稳下车时，角色踩踏台阶/门槛稳步落地后转身面对敞开的车门、后舱门或舱盖，伸手将其物理推合再恢复操控；行驶中、空中弹射或无安全落脚点时保持原生即时离座。
-- **长按跳过动画 + 右下角环形 HUD**：播片期间屏幕右下角自动显示紧凑的 3A 风格环形长按跳过提示；**长按交互键（默认右键）或下车键（默认左 Alt / Shift）约 0.5 秒**即可顺时针填满圆环随时跳过并直接落座或落地，同时屏蔽误触单击。
-- **丝滑跟拍镜头与双面渲染**：第一人称自动平滑拉出至载具外侧跟拍，结束后无跳变归位；动画及镜头过渡期间自动关闭载具背面剔除，开门与座舱内部视角清晰通透。
-- **关键帧音效同步**：根据脚下方块材质自动播放脚步声，并在服务端按关键帧同步触发开关门、舱盖启闭、金属踏步与落座音效。
+两端安装同一版本的登乘演出、[合拍](https://github.com/kltyton/AnimCue) 0.4.1 系列、PAL More Rotation 1.3.0 及相应动画库。按需选择卓越前线 0.8.9.2 系列和永无止境 0.6.3，并安装对应前置。旧版登乘演出和独立出击包应一并替换。升级前备份世界。本地原声不随模组分发。
 
-完整保留卓越前线原有的载具上锁、工具、菜单、多座位逻辑、行驶离座与弹射体验。
+## 卓越前线登乘动作回顾
 
----
-
-## 实机演出展示
+以下动图记录早期版本的载具专用动作。
 
 | 皮卡开门登乘与驾驶姿态 | 皮卡下车转身关门 |
 | :---: | :---: |
@@ -75,38 +68,17 @@
 
 ---
 
-## 安装要求
-
-| 平台 | Minecraft | 加载器 | 必需前置 | 可选肢体/躯干弯曲增强 |
-| --- | --- | --- | --- | --- |
-| **NeoForge** | `1.21.1` | NeoForge `21.1.248+` | [合拍 AnimCue](https://github.com/kltyton/AnimCue)（`interactive_animation >= 0.1.1`）、Superb Warfare（`>= 0.8.9.2`）、GeckoLib、Kotlin for Forge | Player Animation Library（PAL）+ PAL More Rotation |
-| **Forge** | `1.20.1` | Forge `47.4.22+` | [合拍 AnimCue](https://github.com/kltyton/AnimCue)（`interactive_animation >= 0.1.1`）、Superb Warfare（`>= 0.8.9.2`）、GeckoLib、Kotlin for Forge（MixinExtras `0.3.6+` / `0.5.0+` 由 Superb Warfare 或整合包运行库自动提供，无需单独 `mixinextras` Forge 模组条目） | playerAnimator + bendy-lib + PAL More Rotation（Forge 版） |
-
-所有前置均并排安装，模组本体不内嵌第三方依赖包。
-
----
-
 ## 从源码构建
 
-进入对应目标子目录运行 Gradle Wrapper：
+在仓库根目录使用 JDK 25 启动 Gradle。两套目标分别使用自己的 Java 工具链。
 
-```bash
-# NeoForge 1.21.1
-cd targets/neoforge-1.21.1
-../../gradlew build verifyDistribution
-
-# Forge 1.20.1
-cd targets/forge-1.20.1
-../../gradlew build verifyDistribution
+```powershell
+.\gradlew.bat -p targets/forge-1.20.1 build verifyDistribution
+.\gradlew.bat -p targets/neoforge-1.21.1 build verifyDistribution
 ```
 
-可选本地构建参数：
-- `-PinteractiveAnimationJar=<路径>`：指定对应加载器与版本的本地 AnimCue JAR。
-- `-PsuperbWarfareJar=<路径>`：指定本地 Superb Warfare 发行 JAR。
-- `-PpalMoreJar=<路径>`：编译 Forge 1.20.1 目标时指定本地 PAL More Rotation Forge JAR。
+可通过 `-PinteractiveAnimationJar`、`-PsuperbWarfareJar`、`-PpalMoreJar` 指定本地依赖。开发环境用 `-PwithLimitless=true` 加载永无止境，增加 `-PwithoutSuperb=true` 可单独运行永无止境。两套源载具的发布包在编译和烘焙材质时都需要。
 
----
+## 许可
 
-## 开源协议
-
-本项目基于 **GNU Lesser General Public License v3.0 or later**（[LGPL-3.0-or-later](LICENSE)）发布。载具模型与贴图资源均由用户已安装的 Superb Warfare 本体提供。
+代码按 [LGPL-3.0-or-later](LICENSE) 授权。载具模型与原始贴图来自玩家安装的前置模组。

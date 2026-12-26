@@ -68,7 +68,17 @@ tasks.named('jar', Jar) {
 repositories { mavenCentral() }
 def localJars = fileTree(dir: file('libs'), include: ['*.jar'], exclude: ['*-sources.jar', '*-javadoc.jar'])
 dependencies {
-    if (loader == 'fabric' && (java_version as int) < 25) {
+    if (loader == 'forge' && (java_version as int) < 25) {
+        // Legacy ModDev remaps published SRG jars through a module configuration.
+        // Raw fileTree dependencies skip the transform, including @Shadow members.
+        repositories.exclusiveContent {
+            forRepository { project.repositories.flatDir { dirs project.file('libs') } }
+            filter { includeGroup 'boarding.local' }
+        }
+        localJars.files.each { jar ->
+            add('modImplementation', "boarding.local:${jar.name[0..-5]}:local") { transitive = false }
+        }
+    } else if (loader == 'fabric' && (java_version as int) < 25) {
         modImplementation localJars
     } else {
         implementation localJars

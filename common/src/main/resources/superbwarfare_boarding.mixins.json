@@ -1,5 +1,6 @@
 {
   "required": true,
+  "plugin": "com.kltyton.superbwarfareboarding.compat.VehicleMixinPlugin",
   "minVersion": "0.8",
   "package": "com.kltyton.superbwarfareboarding.mixin",
   "compatibilityLevel": "JAVA_17",

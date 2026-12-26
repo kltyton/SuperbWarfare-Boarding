@@ -1,0 +1,28 @@
+// Keep all maps in the same built-in pack. Base textures are always provided by the vehicle mods.
+def painter = configurations.create('paintCompiler') { canBeConsumed=false }
+dependencies { paintCompiler 'com.google.code.gson:gson:2.10.1' }
+def classes = layout.buildDirectory.dir('tools/paint')
+def compilePaint = tasks.register('compilePaint', JavaCompile) {
+    source = files('../../tools/material/FleetPaint.java')
+    classpath = painter
+    destinationDirectory.set(classes)
+    options.release.set(17)
+    options.encoding='UTF-8'
+}
+def surfaces = layout.buildDirectory.dir('generated/sortie/materials')
+def models = configurations.superbArchive
+def extraModels = configurations.limitlessDistribution
+def bake = tasks.register('bakeVehicleSurfaces',JavaExec) {
+    dependsOn compilePaint
+    inputs.files(models, extraModels)
+    inputs.property('packFormat',loader=='forge'?15:34)
+    outputs.dir(surfaces)
+    classpath = files(classes,painter)
+    mainClass = 'FleetPaint'
+    maxHeapSize='512m'
+    jvmArgs '-Djava.awt.headless=true'
+    doFirst {
+        setArgs([models.singleFile.absolutePath,surfaces.get().asFile.absolutePath,loader=='forge'?'15':'34',extraModels.singleFile.absolutePath])
+    }
+}
+tasks.named('processResources') { dependsOn bake; from surfaces }

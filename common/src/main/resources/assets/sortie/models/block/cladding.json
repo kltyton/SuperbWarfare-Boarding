@@ -1,0 +1,102 @@
+{
+ "textures": {
+  "particle": "sortie:block/flange",
+  "iron": "sortie:block/iron",
+  "white": "sortie:block/white",
+  "case": "sortie:block/case",
+  "black": "sortie:block/black",
+  "rim": "sortie:block/rim",
+  "amber": "sortie:block/amber",
+  "ice": "sortie:block/ice",
+  "red": "sortie:block/red",
+  "nickel": "sortie:block/nickel",
+  "edge": "sortie:block/edge",
+  "blueglass": "sortie:block/blueglass",
+  "dark": "sortie:block/dark",
+  "olive": "sortie:block/olive",
+  "stone": "sortie:block/stone",
+  "cream": "sortie:block/cream",
+  "boot": "sortie:block/boot",
+  "screen": "sortie:block/screen",
+  "stripe": "sortie:block/stripe",
+  "input": "sortie:block/input",
+  "louvre": "sortie:block/louvre",
+  "window": "sortie:block/window",
+  "plate": "sortie:block/plate",
+  "apron": "sortie:block/apron",
+  "flange": "sortie:block/flange",
+  "chord": "sortie:block/chord",
+  "liner": "sortie:block/liner",
+  "diffuser": "sortie:block/diffuser"
+ },
+ "elements": [
+  {
+   "from": [
+    0,
+    0,
+    0
+   ],
+   "to": [
+    16,
+    16,
+    16
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ],
+     "texture": "#liner"
+    },
+    "south": {
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ],
+     "texture": "#liner"
+    },
+    "west": {
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ],
+     "texture": "#liner"
+    },
+    "east": {
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ],
+     "texture": "#liner"
+    },
+    "up": {
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ],
+     "texture": "#liner"
+    },
+    "down": {
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ],
+     "texture": "#liner"
+    }
+   }
+  }
+ ]
+}

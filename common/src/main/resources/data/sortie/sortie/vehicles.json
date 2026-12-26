@@ -1,0 +1,157 @@
+{
+  "ac_130h": {
+    "halfWidth": 28.1,
+    "height": 16.5,
+    "halfLength": 26.2
+  },
+  "ah_6": {
+    "halfWidth": 4.5,
+    "height": 4.1,
+    "halfLength": 4.8
+  },
+  "air_sheep": {
+    "halfWidth": 1.7,
+    "height": 5.3,
+    "halfLength": 2.6
+  },
+  "a_10a": {
+    "halfWidth": 6.7,
+    "height": 4,
+    "halfLength": 6.1
+  },
+  "bmp_2": {
+    "halfWidth": 2.6,
+    "height": 5.4,
+    "halfLength": 7.8
+  },
+  "bradley": {
+    "halfWidth": 4.7,
+    "height": 5.4,
+    "halfLength": 4.4
+  },
+  "fh_77bw": {
+    "halfWidth": 4.1,
+    "height": 6.8,
+    "halfLength": 11.1
+  },
+  "happiest_ghast": {
+    "halfWidth": 3.4,
+    "height": 4.7,
+    "halfLength": 3.3
+  },
+  "ju_87": {
+    "halfWidth": 6.6,
+    "height": 7.7,
+    "halfLength": 5.7
+  },
+  "j_16": {
+    "halfWidth": 8.6,
+    "height": 6.4,
+    "halfLength": 10.9
+  },
+  "kirov": {
+    "halfWidth": 10.9,
+    "height": 32.5,
+    "halfLength": 29.1
+  },
+  "kv_16": {
+    "halfWidth": 0.9,
+    "height": 1.3,
+    "halfLength": 2.6
+  },
+  "lav_150": {
+    "halfWidth": 1.6,
+    "height": 8.2,
+    "halfLength": 4.1
+  },
+  "lav_25": {
+    "halfWidth": 6.4,
+    "height": 5.7,
+    "halfLength": 5.9
+  },
+  "lav_ad": {
+    "halfWidth": 6.4,
+    "height": 5.9,
+    "halfLength": 5.9
+  },
+  "mi_28": {
+    "halfWidth": 8.3,
+    "height": 5,
+    "halfLength": 10.3
+  },
+  "m_1a_2": {
+    "halfWidth": 3.3,
+    "height": 5.8,
+    "halfLength": 8.2
+  },
+  "plz_05": {
+    "halfWidth": 2.3,
+    "height": 7.2,
+    "halfLength": 10.5
+  },
+  "prism_tank": {
+    "halfWidth": 3.4,
+    "height": 5.9,
+    "halfLength": 7.8
+  },
+  "sodayo_pick_up": {
+    "halfWidth": 2.1,
+    "height": 2.7,
+    "halfLength": 4.1
+  },
+  "sodayo_pick_up_hmg": {
+    "halfWidth": 2.1,
+    "height": 2.9,
+    "halfLength": 4.1
+  },
+  "sodayo_pick_up_rocket": {
+    "halfWidth": 2.1,
+    "height": 2.9,
+    "halfLength": 4.1
+  },
+  "sodayo_pick_up_tow": {
+    "halfWidth": 2.1,
+    "height": 2.7,
+    "halfLength": 4.1
+  },
+  "speedboat": {
+    "halfWidth": 2,
+    "height": 3.9,
+    "halfLength": 6
+  },
+  "tiny_speedboat": {
+    "halfWidth": 0.9,
+    "height": 1.5,
+    "halfLength": 1.5
+  },
+  "tom_6": {
+    "halfWidth": 1.4,
+    "height": 1.6,
+    "halfLength": 1.4
+  },
+  "truck": {
+    "halfWidth": 5.3,
+    "height": 3.6,
+    "halfLength": 5.4
+  },
+  "t_90a": {
+    "halfWidth": 2.7,
+    "height": 3.5,
+    "halfLength": 7.7
+  },
+  "wheel_chair": {
+    "halfWidth": 0.6,
+    "height": 1.7,
+    "halfLength": 1.2
+  },
+  "yx_100": {
+    "halfWidth": 13.8,
+    "height": 6.2,
+    "halfLength": 22.1
+  },
+  "ztz_99a": {
+    "halfWidth": 3.1,
+    "height": 5.5,
+    "halfLength": 8.7
+  }
+}

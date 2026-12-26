@@ -8,3 +8,5 @@ apply from: file('../../gradle/target-conventions/forge.gradle')
 
 
 apply from: file('../../gradle/target-conventions/boarding-dependencies.gradle')
+
+apply from: file('../../gradle/target-conventions/hangar.gradle')

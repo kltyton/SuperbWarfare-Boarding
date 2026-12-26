@@ -1,0 +1,22 @@
+{
+ "parent": "sortie:block/portal_0",
+ "display": {
+  "gui": {
+   "rotation": [
+    27,
+    146,
+    0
+   ],
+   "translation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.7,
+    0.7,
+    0.7
+   ]
+  }
+ }
+}

@@ -112,6 +112,9 @@ abstract class BoardingVehicleRendererMixin {
                     }
                     Vec3 axis = joint.openingAxis();
                     double ratio = axis.length();
+                    if (joint.name().equals(VehicleMotion.J16_CANOPY_BONE) || joint.name().equals(VehicleMotion.A10_CANOPY_BONE)) {
+                        com.kltyton.sortie.client.Canopy.opening(vehicle, pose.rotation().y * ratio);
+                    }
                     if (ratio > 1.0E-6) {
                         bone.rotation.rotateAxis((float) Math.toRadians(pose.rotation().y * ratio),
                                 (float) (-axis.x / ratio), (float) (-axis.y / ratio), (float) (axis.z / ratio));

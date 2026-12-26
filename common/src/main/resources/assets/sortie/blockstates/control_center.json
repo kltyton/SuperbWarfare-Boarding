@@ -1,0 +1,20 @@
+{
+ "variants": {
+  "facing=north": {
+   "model": "sortie:block/control_center",
+   "y": 0
+  },
+  "facing=east": {
+   "model": "sortie:block/control_center",
+   "y": 90
+  },
+  "facing=south": {
+   "model": "sortie:block/control_center",
+   "y": 180
+  },
+  "facing=west": {
+   "model": "sortie:block/control_center",
+   "y": 270
+  }
+ }
+}

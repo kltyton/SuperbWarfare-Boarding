@@ -1,0 +1,583 @@
+{
+ "variants": {
+  "profile=0": {
+   "model": "sortie:block/cladding"
+  },
+  "facing=east,profile=1": {
+   "model": "sortie:block/roof/cladding_1",
+   "y": 0
+  },
+  "facing=south,profile=1": {
+   "model": "sortie:block/roof/cladding_1",
+   "y": 90
+  },
+  "facing=west,profile=1": {
+   "model": "sortie:block/roof/cladding_1",
+   "y": 180
+  },
+  "facing=north,profile=1": {
+   "model": "sortie:block/roof/cladding_1",
+   "y": 270
+  },
+  "facing=east,profile=2": {
+   "model": "sortie:block/roof/cladding_2",
+   "y": 0
+  },
+  "facing=south,profile=2": {
+   "model": "sortie:block/roof/cladding_2",
+   "y": 90
+  },
+  "facing=west,profile=2": {
+   "model": "sortie:block/roof/cladding_2",
+   "y": 180
+  },
+  "facing=north,profile=2": {
+   "model": "sortie:block/roof/cladding_2",
+   "y": 270
+  },
+  "facing=east,profile=3": {
+   "model": "sortie:block/roof/cladding_3",
+   "y": 0
+  },
+  "facing=south,profile=3": {
+   "model": "sortie:block/roof/cladding_3",
+   "y": 90
+  },
+  "facing=west,profile=3": {
+   "model": "sortie:block/roof/cladding_3",
+   "y": 180
+  },
+  "facing=north,profile=3": {
+   "model": "sortie:block/roof/cladding_3",
+   "y": 270
+  },
+  "facing=east,profile=4": {
+   "model": "sortie:block/roof/cladding_4",
+   "y": 0
+  },
+  "facing=south,profile=4": {
+   "model": "sortie:block/roof/cladding_4",
+   "y": 90
+  },
+  "facing=west,profile=4": {
+   "model": "sortie:block/roof/cladding_4",
+   "y": 180
+  },
+  "facing=north,profile=4": {
+   "model": "sortie:block/roof/cladding_4",
+   "y": 270
+  },
+  "facing=east,profile=5": {
+   "model": "sortie:block/roof/cladding_5",
+   "y": 0
+  },
+  "facing=south,profile=5": {
+   "model": "sortie:block/roof/cladding_5",
+   "y": 90
+  },
+  "facing=west,profile=5": {
+   "model": "sortie:block/roof/cladding_5",
+   "y": 180
+  },
+  "facing=north,profile=5": {
+   "model": "sortie:block/roof/cladding_5",
+   "y": 270
+  },
+  "facing=east,profile=6": {
+   "model": "sortie:block/roof/cladding_6",
+   "y": 0
+  },
+  "facing=south,profile=6": {
+   "model": "sortie:block/roof/cladding_6",
+   "y": 90
+  },
+  "facing=west,profile=6": {
+   "model": "sortie:block/roof/cladding_6",
+   "y": 180
+  },
+  "facing=north,profile=6": {
+   "model": "sortie:block/roof/cladding_6",
+   "y": 270
+  },
+  "facing=east,profile=7": {
+   "model": "sortie:block/roof/cladding_7",
+   "y": 0
+  },
+  "facing=south,profile=7": {
+   "model": "sortie:block/roof/cladding_7",
+   "y": 90
+  },
+  "facing=west,profile=7": {
+   "model": "sortie:block/roof/cladding_7",
+   "y": 180
+  },
+  "facing=north,profile=7": {
+   "model": "sortie:block/roof/cladding_7",
+   "y": 270
+  },
+  "facing=east,profile=8": {
+   "model": "sortie:block/roof/cladding_8",
+   "y": 0
+  },
+  "facing=south,profile=8": {
+   "model": "sortie:block/roof/cladding_8",
+   "y": 90
+  },
+  "facing=west,profile=8": {
+   "model": "sortie:block/roof/cladding_8",
+   "y": 180
+  },
+  "facing=north,profile=8": {
+   "model": "sortie:block/roof/cladding_8",
+   "y": 270
+  },
+  "facing=east,profile=9": {
+   "model": "sortie:block/roof/cladding_9",
+   "y": 0
+  },
+  "facing=south,profile=9": {
+   "model": "sortie:block/roof/cladding_9",
+   "y": 90
+  },
+  "facing=west,profile=9": {
+   "model": "sortie:block/roof/cladding_9",
+   "y": 180
+  },
+  "facing=north,profile=9": {
+   "model": "sortie:block/roof/cladding_9",
+   "y": 270
+  },
+  "facing=east,profile=10": {
+   "model": "sortie:block/roof/cladding_10",
+   "y": 0
+  },
+  "facing=south,profile=10": {
+   "model": "sortie:block/roof/cladding_10",
+   "y": 90
+  },
+  "facing=west,profile=10": {
+   "model": "sortie:block/roof/cladding_10",
+   "y": 180
+  },
+  "facing=north,profile=10": {
+   "model": "sortie:block/roof/cladding_10",
+   "y": 270
+  },
+  "facing=east,profile=11": {
+   "model": "sortie:block/roof/cladding_11",
+   "y": 0
+  },
+  "facing=south,profile=11": {
+   "model": "sortie:block/roof/cladding_11",
+   "y": 90
+  },
+  "facing=west,profile=11": {
+   "model": "sortie:block/roof/cladding_11",
+   "y": 180
+  },
+  "facing=north,profile=11": {
+   "model": "sortie:block/roof/cladding_11",
+   "y": 270
+  },
+  "facing=east,profile=12": {
+   "model": "sortie:block/roof/cladding_12",
+   "y": 0
+  },
+  "facing=south,profile=12": {
+   "model": "sortie:block/roof/cladding_12",
+   "y": 90
+  },
+  "facing=west,profile=12": {
+   "model": "sortie:block/roof/cladding_12",
+   "y": 180
+  },
+  "facing=north,profile=12": {
+   "model": "sortie:block/roof/cladding_12",
+   "y": 270
+  },
+  "facing=east,profile=13": {
+   "model": "sortie:block/roof/cladding_13",
+   "y": 0
+  },
+  "facing=south,profile=13": {
+   "model": "sortie:block/roof/cladding_13",
+   "y": 90
+  },
+  "facing=west,profile=13": {
+   "model": "sortie:block/roof/cladding_13",
+   "y": 180
+  },
+  "facing=north,profile=13": {
+   "model": "sortie:block/roof/cladding_13",
+   "y": 270
+  },
+  "facing=east,profile=14": {
+   "model": "sortie:block/roof/cladding_14",
+   "y": 0
+  },
+  "facing=south,profile=14": {
+   "model": "sortie:block/roof/cladding_14",
+   "y": 90
+  },
+  "facing=west,profile=14": {
+   "model": "sortie:block/roof/cladding_14",
+   "y": 180
+  },
+  "facing=north,profile=14": {
+   "model": "sortie:block/roof/cladding_14",
+   "y": 270
+  },
+  "facing=east,profile=15": {
+   "model": "sortie:block/roof/cladding_15",
+   "y": 0
+  },
+  "facing=south,profile=15": {
+   "model": "sortie:block/roof/cladding_15",
+   "y": 90
+  },
+  "facing=west,profile=15": {
+   "model": "sortie:block/roof/cladding_15",
+   "y": 180
+  },
+  "facing=north,profile=15": {
+   "model": "sortie:block/roof/cladding_15",
+   "y": 270
+  },
+  "facing=east,profile=16": {
+   "model": "sortie:block/roof/cladding_16",
+   "y": 0
+  },
+  "facing=south,profile=16": {
+   "model": "sortie:block/roof/cladding_16",
+   "y": 90
+  },
+  "facing=west,profile=16": {
+   "model": "sortie:block/roof/cladding_16",
+   "y": 180
+  },
+  "facing=north,profile=16": {
+   "model": "sortie:block/roof/cladding_16",
+   "y": 270
+  },
+  "facing=east,profile=17": {
+   "model": "sortie:block/roof/cladding_17",
+   "y": 0
+  },
+  "facing=south,profile=17": {
+   "model": "sortie:block/roof/cladding_17",
+   "y": 90
+  },
+  "facing=west,profile=17": {
+   "model": "sortie:block/roof/cladding_17",
+   "y": 180
+  },
+  "facing=north,profile=17": {
+   "model": "sortie:block/roof/cladding_17",
+   "y": 270
+  },
+  "facing=east,profile=18": {
+   "model": "sortie:block/roof/cladding_18",
+   "y": 0
+  },
+  "facing=south,profile=18": {
+   "model": "sortie:block/roof/cladding_18",
+   "y": 90
+  },
+  "facing=west,profile=18": {
+   "model": "sortie:block/roof/cladding_18",
+   "y": 180
+  },
+  "facing=north,profile=18": {
+   "model": "sortie:block/roof/cladding_18",
+   "y": 270
+  },
+  "facing=east,profile=19": {
+   "model": "sortie:block/roof/cladding_19",
+   "y": 0
+  },
+  "facing=south,profile=19": {
+   "model": "sortie:block/roof/cladding_19",
+   "y": 90
+  },
+  "facing=west,profile=19": {
+   "model": "sortie:block/roof/cladding_19",
+   "y": 180
+  },
+  "facing=north,profile=19": {
+   "model": "sortie:block/roof/cladding_19",
+   "y": 270
+  },
+  "facing=east,profile=20": {
+   "model": "sortie:block/roof/cladding_20",
+   "y": 0
+  },
+  "facing=south,profile=20": {
+   "model": "sortie:block/roof/cladding_20",
+   "y": 90
+  },
+  "facing=west,profile=20": {
+   "model": "sortie:block/roof/cladding_20",
+   "y": 180
+  },
+  "facing=north,profile=20": {
+   "model": "sortie:block/roof/cladding_20",
+   "y": 270
+  },
+  "facing=east,profile=21": {
+   "model": "sortie:block/roof/cladding_21",
+   "y": 0
+  },
+  "facing=south,profile=21": {
+   "model": "sortie:block/roof/cladding_21",
+   "y": 90
+  },
+  "facing=west,profile=21": {
+   "model": "sortie:block/roof/cladding_21",
+   "y": 180
+  },
+  "facing=north,profile=21": {
+   "model": "sortie:block/roof/cladding_21",
+   "y": 270
+  },
+  "facing=east,profile=22": {
+   "model": "sortie:block/roof/cladding_22",
+   "y": 0
+  },
+  "facing=south,profile=22": {
+   "model": "sortie:block/roof/cladding_22",
+   "y": 90
+  },
+  "facing=west,profile=22": {
+   "model": "sortie:block/roof/cladding_22",
+   "y": 180
+  },
+  "facing=north,profile=22": {
+   "model": "sortie:block/roof/cladding_22",
+   "y": 270
+  },
+  "facing=east,profile=23": {
+   "model": "sortie:block/roof/cladding_23",
+   "y": 0
+  },
+  "facing=south,profile=23": {
+   "model": "sortie:block/roof/cladding_23",
+   "y": 90
+  },
+  "facing=west,profile=23": {
+   "model": "sortie:block/roof/cladding_23",
+   "y": 180
+  },
+  "facing=north,profile=23": {
+   "model": "sortie:block/roof/cladding_23",
+   "y": 270
+  },
+  "facing=east,profile=24": {
+   "model": "sortie:block/roof/cladding_24",
+   "y": 0
+  },
+  "facing=south,profile=24": {
+   "model": "sortie:block/roof/cladding_24",
+   "y": 90
+  },
+  "facing=west,profile=24": {
+   "model": "sortie:block/roof/cladding_24",
+   "y": 180
+  },
+  "facing=north,profile=24": {
+   "model": "sortie:block/roof/cladding_24",
+   "y": 270
+  },
+  "facing=east,profile=25": {
+   "model": "sortie:block/roof/cladding_25",
+   "y": 0
+  },
+  "facing=south,profile=25": {
+   "model": "sortie:block/roof/cladding_25",
+   "y": 90
+  },
+  "facing=west,profile=25": {
+   "model": "sortie:block/roof/cladding_25",
+   "y": 180
+  },
+  "facing=north,profile=25": {
+   "model": "sortie:block/roof/cladding_25",
+   "y": 270
+  },
+  "facing=east,profile=26": {
+   "model": "sortie:block/roof/cladding_26",
+   "y": 0
+  },
+  "facing=south,profile=26": {
+   "model": "sortie:block/roof/cladding_26",
+   "y": 90
+  },
+  "facing=west,profile=26": {
+   "model": "sortie:block/roof/cladding_26",
+   "y": 180
+  },
+  "facing=north,profile=26": {
+   "model": "sortie:block/roof/cladding_26",
+   "y": 270
+  },
+  "facing=east,profile=27": {
+   "model": "sortie:block/roof/cladding_27",
+   "y": 0
+  },
+  "facing=south,profile=27": {
+   "model": "sortie:block/roof/cladding_27",
+   "y": 90
+  },
+  "facing=west,profile=27": {
+   "model": "sortie:block/roof/cladding_27",
+   "y": 180
+  },
+  "facing=north,profile=27": {
+   "model": "sortie:block/roof/cladding_27",
+   "y": 270
+  },
+  "facing=east,profile=28": {
+   "model": "sortie:block/roof/cladding_28",
+   "y": 0
+  },
+  "facing=south,profile=28": {
+   "model": "sortie:block/roof/cladding_28",
+   "y": 90
+  },
+  "facing=west,profile=28": {
+   "model": "sortie:block/roof/cladding_28",
+   "y": 180
+  },
+  "facing=north,profile=28": {
+   "model": "sortie:block/roof/cladding_28",
+   "y": 270
+  },
+  "facing=east,profile=29": {
+   "model": "sortie:block/roof/cladding_29",
+   "y": 0
+  },
+  "facing=south,profile=29": {
+   "model": "sortie:block/roof/cladding_29",
+   "y": 90
+  },
+  "facing=west,profile=29": {
+   "model": "sortie:block/roof/cladding_29",
+   "y": 180
+  },
+  "facing=north,profile=29": {
+   "model": "sortie:block/roof/cladding_29",
+   "y": 270
+  },
+  "facing=east,profile=30": {
+   "model": "sortie:block/roof/cladding_30",
+   "y": 0
+  },
+  "facing=south,profile=30": {
+   "model": "sortie:block/roof/cladding_30",
+   "y": 90
+  },
+  "facing=west,profile=30": {
+   "model": "sortie:block/roof/cladding_30",
+   "y": 180
+  },
+  "facing=north,profile=30": {
+   "model": "sortie:block/roof/cladding_30",
+   "y": 270
+  },
+  "facing=east,profile=31": {
+   "model": "sortie:block/roof/cladding_31",
+   "y": 0
+  },
+  "facing=south,profile=31": {
+   "model": "sortie:block/roof/cladding_31",
+   "y": 90
+  },
+  "facing=west,profile=31": {
+   "model": "sortie:block/roof/cladding_31",
+   "y": 180
+  },
+  "facing=north,profile=31": {
+   "model": "sortie:block/roof/cladding_31",
+   "y": 270
+  },
+  "facing=east,profile=32": {
+   "model": "sortie:block/roof/cladding_32",
+   "y": 0
+  },
+  "facing=south,profile=32": {
+   "model": "sortie:block/roof/cladding_32",
+   "y": 90
+  },
+  "facing=west,profile=32": {
+   "model": "sortie:block/roof/cladding_32",
+   "y": 180
+  },
+  "facing=north,profile=32": {
+   "model": "sortie:block/roof/cladding_32",
+   "y": 270
+  },
+  "facing=east,profile=33": {
+   "model": "sortie:block/roof/cladding_33",
+   "y": 0
+  },
+  "facing=south,profile=33": {
+   "model": "sortie:block/roof/cladding_33",
+   "y": 90
+  },
+  "facing=west,profile=33": {
+   "model": "sortie:block/roof/cladding_33",
+   "y": 180
+  },
+  "facing=north,profile=33": {
+   "model": "sortie:block/roof/cladding_33",
+   "y": 270
+  },
+  "facing=east,profile=34": {
+   "model": "sortie:block/roof/cladding_34",
+   "y": 0
+  },
+  "facing=south,profile=34": {
+   "model": "sortie:block/roof/cladding_34",
+   "y": 90
+  },
+  "facing=west,profile=34": {
+   "model": "sortie:block/roof/cladding_34",
+   "y": 180
+  },
+  "facing=north,profile=34": {
+   "model": "sortie:block/roof/cladding_34",
+   "y": 270
+  },
+  "facing=east,profile=35": {
+   "model": "sortie:block/roof/cladding_35",
+   "y": 0
+  },
+  "facing=south,profile=35": {
+   "model": "sortie:block/roof/cladding_35",
+   "y": 90
+  },
+  "facing=west,profile=35": {
+   "model": "sortie:block/roof/cladding_35",
+   "y": 180
+  },
+  "facing=north,profile=35": {
+   "model": "sortie:block/roof/cladding_35",
+   "y": 270
+  },
+  "facing=east,profile=36": {
+   "model": "sortie:block/roof/cladding_36",
+   "y": 0
+  },
+  "facing=south,profile=36": {
+   "model": "sortie:block/roof/cladding_36",
+   "y": 90
+  },
+  "facing=west,profile=36": {
+   "model": "sortie:block/roof/cladding_36",
+   "y": 180
+  },
+  "facing=north,profile=36": {
+   "model": "sortie:block/roof/cladding_36",
+   "y": 270
+  }
+ }
+}

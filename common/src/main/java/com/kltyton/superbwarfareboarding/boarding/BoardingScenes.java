@@ -40,13 +40,6 @@ public final class BoardingScenes {
                 || DismountScenes.ownsVehicleContact(vehicle, rider);
     }
 
-    public static void initialize() {
-        InteractiveScenes.register(BoardingScenes.class, ANIMATION_FILE);
-        InteractiveScenes.register(BoardingScenes.class, APPROACH_FILE);
-        InteractiveScenes.register(BoardingScenes.class, DOOR_FILE);
-        DismountScenes.register();
-    }
-
     /** Called from Superb Warfare's accepted mount branch, after its native interaction checks. */
     public static boolean board(ServerPlayer rider, VehicleEntity vehicle, BooleanSupplier nativeMount) {
         var server = rider.serverLevel().getServer();
@@ -72,6 +65,7 @@ public final class BoardingScenes {
         var run = new Run(rider, vehicle, route, nativeMount);
         if (!playing(run.scene)) return run.mount();
         active.put(vehicle.getUUID(), run);
+        route.service(rider);
         return true;
     }
 

@@ -20,14 +20,14 @@ side = "BOTH"
 [[dependencies.${mod_id}]]
 modId = "interactive_animation"
 mandatory = true
-versionRange = "[0.1.1,)"
+versionRange = "[0.4.1,0.5)"
 ordering = "AFTER"
 side = "BOTH"
 
 [[dependencies.${mod_id}]]
 modId = "superbwarfare"
-mandatory = true
-versionRange = "[0.8.9.2,)"
+mandatory = false
+versionRange = "[0.8.9.2,0.8.10)"
 ordering = "AFTER"
 side = "BOTH"
 
@@ -37,3 +37,24 @@ mandatory = true
 versionRange = "${loader_version_range}"
 ordering = "NONE"
 side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "playeranimationlibrarymorerotation"
+mandatory = true
+versionRange = "[1.3.0,2)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "ywzj_vehicle"
+mandatory = false
+versionRange = "[0.6.3,0.7)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "luoyu"
+mandatory = false
+versionRange = "[0.0.1,)"
+ordering = "AFTER"
+side = "CLIENT"

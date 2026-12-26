@@ -1,0 +1,418 @@
+{
+ "zh_0": {
+  "sounds": [
+   {
+    "name": "sortie:deck/zh_0",
+    "stream": false
+   }
+  ]
+ },
+ "zh_1": {
+  "sounds": [
+   {
+    "name": "sortie:deck/zh_1",
+    "stream": false
+   }
+  ]
+ },
+ "zh_2": {
+  "sounds": [
+   {
+    "name": "sortie:deck/zh_2",
+    "stream": false
+   }
+  ]
+ },
+ "zh_3": {
+  "sounds": [
+   {
+    "name": "sortie:deck/zh_3",
+    "stream": false
+   }
+  ]
+ },
+ "zh_4": {
+  "sounds": [
+   {
+    "name": "sortie:deck/zh_4",
+    "stream": false
+   }
+  ]
+ },
+ "zh_5": {
+  "sounds": [
+   {
+    "name": "sortie:deck/zh_5",
+    "stream": false
+   }
+  ]
+ },
+ "zh_6": {
+  "sounds": [
+   {
+    "name": "sortie:deck/zh_6",
+    "stream": false
+   }
+  ]
+ },
+ "zh_7": {
+  "sounds": [
+   {
+    "name": "sortie:deck/zh_7",
+    "stream": false
+   }
+  ]
+ },
+ "ja_0": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ja_0",
+    "stream": false
+   }
+  ]
+ },
+ "ja_1": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ja_1",
+    "stream": false
+   }
+  ]
+ },
+ "ja_2": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ja_2",
+    "stream": false
+   }
+  ]
+ },
+ "ja_3": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ja_3",
+    "stream": false
+   }
+  ]
+ },
+ "ja_4": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ja_4",
+    "stream": false
+   }
+  ]
+ },
+ "ja_5": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ja_5",
+    "stream": false
+   }
+  ]
+ },
+ "ja_6": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ja_6",
+    "stream": false
+   }
+  ]
+ },
+ "ja_7": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ja_7",
+    "stream": false
+   }
+  ]
+ },
+ "en_0": {
+  "sounds": [
+   {
+    "name": "sortie:deck/en_0",
+    "stream": false
+   }
+  ]
+ },
+ "en_1": {
+  "sounds": [
+   {
+    "name": "sortie:deck/en_1",
+    "stream": false
+   }
+  ]
+ },
+ "en_2": {
+  "sounds": [
+   {
+    "name": "sortie:deck/en_2",
+    "stream": false
+   }
+  ]
+ },
+ "en_3": {
+  "sounds": [
+   {
+    "name": "sortie:deck/en_3",
+    "stream": false
+   }
+  ]
+ },
+ "en_4": {
+  "sounds": [
+   {
+    "name": "sortie:deck/en_4",
+    "stream": false
+   }
+  ]
+ },
+ "en_5": {
+  "sounds": [
+   {
+    "name": "sortie:deck/en_5",
+    "stream": false
+   }
+  ]
+ },
+ "en_6": {
+  "sounds": [
+   {
+    "name": "sortie:deck/en_6",
+    "stream": false
+   }
+  ]
+ },
+ "en_7": {
+  "sounds": [
+   {
+    "name": "sortie:deck/en_7",
+    "stream": false
+   }
+  ]
+ },
+ "wrench": {
+  "sounds": [
+   {
+    "name": "sortie:deck/wrench",
+    "stream": false
+   }
+  ]
+ },
+ "impact": {
+  "sounds": [
+   {
+    "name": "sortie:deck/impact",
+    "stream": false
+   }
+  ]
+ },
+ "lock": {
+  "sounds": [
+   {
+    "name": "sortie:deck/lock",
+    "stream": false
+   }
+  ]
+ },
+ "cart": {
+  "sounds": [
+   {
+    "name": "sortie:deck/cart",
+    "stream": false
+   }
+  ]
+ },
+ "boots": {
+  "sounds": [
+   {
+    "name": "sortie:deck/boots",
+    "stream": false
+   }
+  ]
+ },
+ "hatch": {
+  "sounds": [
+   {
+    "name": "sortie:deck/hatch",
+    "stream": false
+   }
+  ]
+ },
+ "ambience": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ambience",
+    "stream": true
+   }
+  ]
+ },
+ "jet": {
+  "sounds": [
+   {
+    "name": "sortie:deck/jet",
+    "stream": true
+   }
+  ]
+ },
+ "track": {
+  "sounds": [
+   {
+    "name": "sortie:deck/track",
+    "stream": true
+   }
+  ]
+ },
+ "boat": {
+  "sounds": [
+   {
+    "name": "sortie:deck/boat",
+    "stream": true
+   }
+  ]
+ },
+ "zh_8": {
+  "sounds": [
+   {
+    "name": "sortie:deck/zh_8",
+    "stream": false
+   }
+  ]
+ },
+ "zh_9": {
+  "sounds": [
+   {
+    "name": "sortie:deck/zh_9",
+    "stream": false
+   }
+  ]
+ },
+ "zh_10": {
+  "sounds": [
+   {
+    "name": "sortie:deck/zh_10",
+    "stream": false
+   }
+  ]
+ },
+ "zh_11": {
+  "sounds": [
+   {
+    "name": "sortie:deck/zh_11",
+    "stream": false
+   }
+  ]
+ },
+ "zh_12": {
+  "sounds": [
+   {
+    "name": "sortie:deck/zh_12",
+    "stream": false
+   }
+  ]
+ },
+ "zh_13": {
+  "sounds": [
+   {
+    "name": "sortie:deck/zh_13",
+    "stream": false
+   }
+  ]
+ },
+ "ja_8": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ja_8",
+    "stream": false
+   }
+  ]
+ },
+ "ja_9": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ja_9",
+    "stream": false
+   }
+  ]
+ },
+ "ja_10": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ja_10",
+    "stream": false
+   }
+  ]
+ },
+ "ja_11": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ja_11",
+    "stream": false
+   }
+  ]
+ },
+ "ja_12": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ja_12",
+    "stream": false
+   }
+  ]
+ },
+ "ja_13": {
+  "sounds": [
+   {
+    "name": "sortie:deck/ja_13",
+    "stream": false
+   }
+  ]
+ },
+ "en_8": {
+  "sounds": [
+   {
+    "name": "sortie:deck/en_8",
+    "stream": false
+   }
+  ]
+ },
+ "en_9": {
+  "sounds": [
+   {
+    "name": "sortie:deck/en_9",
+    "stream": false
+   }
+  ]
+ },
+ "en_10": {
+  "sounds": [
+   {
+    "name": "sortie:deck/en_10",
+    "stream": false
+   }
+  ]
+ },
+ "en_11": {
+  "sounds": [
+   {
+    "name": "sortie:deck/en_11",
+    "stream": false
+   }
+  ]
+ },
+ "en_12": {
+  "sounds": [
+   {
+    "name": "sortie:deck/en_12",
+    "stream": false
+   }
+  ]
+ },
+ "en_13": {
+  "sounds": [
+   {
+    "name": "sortie:deck/en_13",
+    "stream": false
+   }
+  ]
+ }
+}

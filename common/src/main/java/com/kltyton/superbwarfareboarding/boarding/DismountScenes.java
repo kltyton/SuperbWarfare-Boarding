@@ -24,10 +24,6 @@ public final class DismountScenes {
 
     private DismountScenes() {}
 
-    static void register() {
-        InteractiveScenes.register(DismountScenes.class, FILE);
-    }
-
     public static boolean begin(ServerPlayer player, Runnable nativeExit) {
         var pending = NATIVE_EXIT.get();
         if (pending != null && pending.route.player == player) return false;
@@ -54,6 +50,7 @@ public final class DismountScenes {
         var binding = Bindings.named(Map.of(RIDER, player));
         run.scene = InteractiveScenes.play(subject, new SceneId(FILE, route.clip()), binding, options);
         if (!run.started) return false;
+        route.service();
         if (BoardingScenes.playing(run.scene)) {
             ACTIVE.computeIfAbsent(server, ignored -> new HashMap<>()).put(player.getUUID(), run);
         }

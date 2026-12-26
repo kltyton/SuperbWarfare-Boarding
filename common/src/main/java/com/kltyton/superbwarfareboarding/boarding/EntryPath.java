@@ -107,6 +107,14 @@ public final class EntryPath {
         var nodes = new ArrayList<>(List.of(exterior, entry,
                 new Vec3(bounds.minX, y, bounds.minZ), new Vec3(bounds.minX, y, bounds.maxZ),
                 new Vec3(bounds.maxX, y, bounds.minZ), new Vec3(bounds.maxX, y, bounds.maxZ)));
+        // The inclined terminal can sit directly on the straight line from
+        // the operator to the bay. Give the visibility graph an aisle on either side.
+        if (vehicle.getPersistentData().contains("SortiePending")) {
+            for (double offset : new double[]{-3.2, -1.8, -1.0, 1.0, 1.8, 3.2}) {
+                nodes.add(start.add(offset, 0, 0));
+                nodes.add(start.add(0, 0, offset));
+            }
+        }
         Vec3 fromWorld = toWorld(vehicle, start);
         Vec3 toWorld = toWorld(vehicle, entry);
         var obstacles = otherCarriers(vehicle, new AABB(fromWorld, toWorld).inflate(4.0, 2.2, 4.0));
@@ -252,6 +260,8 @@ public final class EntryPath {
     private static boolean clearWalk(VehicleEntity vehicle, Player player, Vec3 from, Vec3 to,
                                      List<VehicleEntity> obstacles, List<OBB> parts, List<AABB> localObstacles) {
         if (!clear(player, from, to, obstacles)) return false;
+        if (vehicle.getPersistentData().contains("SortiePending")
+                && !aisleClear(player, from, to)) return false;
         if (!localObstacles.isEmpty()) {
             Vec3 localFrom = toLocal(vehicle, from);
             Vec3 localTo = toLocal(vehicle, to);
@@ -277,6 +287,26 @@ public final class EntryPath {
             if (!OBB.getWorldAABB(part).intersects(swept)) continue;
             for (int step = 1; step <= steps; step++) {
                 if (OBB.isColliding(part, base.move(travel.scale((double) step / steps)))) return false;
+            }
+        }
+        return true;
+    }
+
+    // Minecraft resolves an entire requested motion one axis at a time. A long
+    // diagonal can therefore pass that check while its actual intermediate
+    // positions cross a terminal corner or a door jamb. Test the swept body
+    // against the collision shapes before selecting or rounding a route.
+    private static boolean aisleClear(Player player, Vec3 from, Vec3 to) {
+        Vec3 delta = to.subtract(from);
+        AABB body = player.getBoundingBox().move(from.subtract(player.position())).deflate(1.0e-5);
+        Vec3 center = body.getCenter();
+        Vec3 end = center.add(delta);
+        for (var shape : player.level().getBlockCollisions(player, body.expandTowards(delta))) {
+            for (AABB block : shape.toAabbs()) {
+                AABB expanded = block.inflate(body.getXsize() * 0.5, body.getYsize() * 0.5, body.getZsize() * 0.5);
+                if (expanded.contains(center) || expanded.contains(end) || expanded.clip(center, end).isPresent()) {
+                    return false;
+                }
             }
         }
         return true;

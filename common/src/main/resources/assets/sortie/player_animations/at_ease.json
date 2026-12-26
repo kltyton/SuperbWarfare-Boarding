@@ -1,0 +1,98 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "at_ease": {
+      "loop": true,
+      "animation_length": 3,
+      "bones": {
+        "left_arm": {
+          "rotation": {
+            "0": {
+              "post": [
+                6,
+                0,
+                -6
+              ]
+            }
+          },
+          "bend": {
+            "0": {
+              "post": [
+                -6,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        "right_arm": {
+          "rotation": {
+            "0": {
+              "post": [
+                5,
+                0,
+                6
+              ]
+            }
+          },
+          "bend": {
+            "0": {
+              "post": [
+                -6,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        "torso": {
+          "rotation": {
+            "0": {
+              "post": [
+                0,
+                0,
+                0
+              ]
+            },
+            "3": {
+              "post": [
+                0,
+                0,
+                0
+              ]
+            },
+            "1.5": {
+              "post": [
+                2,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        "left_leg": {
+          "bend": {
+            "0": {
+              "post": [
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        "right_leg": {
+          "bend": {
+            "0": {
+              "post": [
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

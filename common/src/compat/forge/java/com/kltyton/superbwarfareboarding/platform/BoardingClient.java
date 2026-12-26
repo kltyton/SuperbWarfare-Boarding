@@ -17,20 +17,30 @@ import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = "superbwarfare_boarding", value = Dist.CLIENT)
 public final class BoardingClient {
+    private static final boolean ACTIVE = com.kltyton.sortie.Platform.present("superbwarfare");
+
+    private static final class Upstream {
+        static void skip() { NetworkRegistry.PACKET_HANDLER.sendToServer(new PlayerStopRidingMessage(false)); }
+    }
+
     static {
+        if (ACTIVE) {
         BoardingScenes.registerClientContact(BoardingView::ownsVehicleContact);
-        BoardingView.registerDismountSkip(() -> NetworkRegistry.PACKET_HANDLER.sendToServer(new PlayerStopRidingMessage(false)));
+        BoardingView.registerDismountSkip(Upstream::skip);
+        }
     }
 
     private BoardingClient() {}
 
     @SubscribeEvent
     public static void tick(TickEvent.ClientTickEvent event) {
+        if (!ACTIVE) return;
         if (event.phase == TickEvent.Phase.END) BoardingView.tick(Minecraft.getInstance());
     }
 
     @SubscribeEvent
     public static void renderHud(RenderGuiOverlayEvent.Post event) {
+        if (!ACTIVE) return;
         if (event.getOverlay() == VanillaGuiOverlay.HOTBAR.type()) {
             BoardingHud.render(event.getGuiGraphics(), event.getPartialTick());
         }
@@ -38,6 +48,7 @@ public final class BoardingClient {
 
     @SubscribeEvent
     public static void suppressSingleTapInteract(InputEvent.InteractionKeyMappingTriggered event) {
+        if (!ACTIVE) return;
         if (event.isUseItem() && BoardingView.isPlaying()) {
             event.setCanceled(true);
             event.setSwingHand(false);
@@ -46,6 +57,7 @@ public final class BoardingClient {
 
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
+        if (!ACTIVE) return;
         BoardingView.restore(Minecraft.getInstance());
     }
 }
