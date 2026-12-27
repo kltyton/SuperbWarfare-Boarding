@@ -66,8 +66,8 @@ final class AssemblyCrane {
         if(extension<=.56)return;
         double span=(extension-.56)/.44;
         Vec3 parked=origin.add(axis.scale(width-.56)).add(forward.scale(-depth+.6));
-        Vec3 pick=current==null||!current.ready()?null:current.hook(s);
-        Vec3 upcoming=next==null||!next.ready()?null:next.hook(s);
+        Vec3 pick=current==null||current.jack||!current.ready()?null:current.hook(s);
+        Vec3 upcoming=next==null||next.jack||!next.ready()?null:next.hook(s);
         double transfer=current==null?Mth.smoothstep(Mth.clamp(t/.087,0,1)):current.bridge();
         Vec3 guide=(pick==null?parked:pick).lerp(upcoming==null?parked:upcoming,transfer).subtract(origin);
         double x=Mth.clamp(guide.dot(axis),.42-width,width-.42);
@@ -91,7 +91,17 @@ final class AssemblyCrane {
         bar(s,lock.add(0,-.21,0),lock.add(0,-.075,0),.068,Blocks.IRON_BLOCK,light);
         Vec3 cross=lock.add(0,-.23,0);
         double spread=pick==null?0:current.clamp();
-        for(int k=0;k<2;k++){
+        if(pick!=null&&current.fixture()&&spread>.001){
+            for(var mount:current.mounts()){
+                if(!mount.min.isFinite())continue;
+                Vec3 point=current.clampPoint(s,mount);
+                Vec3 arm=cross.lerp(new Vec3(point.x,cross.y,point.z),spread);
+                Vec3 shoe=arm.lerp(point,spread);
+                bar(s,cross,arm,.067,Blocks.GRAY_CONCRETE,light);
+                bar(s,arm,shoe,.036,Blocks.YELLOW_TERRACOTTA,light);
+                bar(s,shoe,shoe.add(0,.085,0),.104,Blocks.BLACK_CONCRETE,light);
+            }
+        }else for(int k=0;k<2;k++){
             Vec3 stow=cross.add(axis.scale(k==0?-.26:.26));
             Vec3 point=pick==null?stow:current.grip(s,k);
             Vec3 arm=stow.lerp(new Vec3(point.x,cross.y,point.z),spread);

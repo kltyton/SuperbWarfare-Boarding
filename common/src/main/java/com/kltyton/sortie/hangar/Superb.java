@@ -68,6 +68,12 @@ final class Superb {
         var v=vehicle(e);
         if(v.getGearUp()!=raised)v.setGearUp(raised);
     }
+    static void brake(Entity v){
+        // SBW integrates its stored throttle even after the forward key is released.
+        // POWER is the signed drive input, separate from the vehicle's energy store.
+        var s=vehicle(v);
+        if(s.getPower()!=0)s.setPower(0);
+    }
     static void drive(Entity v,boolean forward,boolean left,boolean right,boolean up,boolean down){
         var s=vehicle(v);
         s.setForwardInputDown(forward);s.setBackInputDown(false);

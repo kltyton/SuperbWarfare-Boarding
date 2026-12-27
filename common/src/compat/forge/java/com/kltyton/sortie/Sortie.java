@@ -70,7 +70,7 @@ public final class Sortie {
         TABS.register(mod); ENTITIES.register(mod);mod.addListener(Sortie::attributes);
         IEventBus bus = MinecraftForge.EVENT_BUS;
         bus.addListener(this::interact);bus.addListener(this::handover);
-        bus.addListener(this::mount);
+        bus.addListener(this::mount);bus.addListener(this::damage);
         bus.addListener(this::drive); bus.addListener(this::join);
         Network.register(mod);
         if (FMLEnvironment.dist == Dist.CLIENT) ClientHooks.install(mod,bus);
@@ -89,6 +89,9 @@ public final class Sortie {
         if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) return;
         if(Platform.present("ywzj_vehicle"))com.kltyton.sortie.hangar.LimitlessBoarding.tick(event.getServer());
         Departure.tick(event.getServer());
+    }
+    private void damage(net.minecraftforge.event.entity.living.LivingDamageEvent event){
+        if(event.getAmount()>0)Squadron.damaged(event.getEntity(),event.getSource().getEntity());
     }
     private void mount(EntityMountEvent e){
         if(e.getLevel().isClientSide||e.isCanceled())return;

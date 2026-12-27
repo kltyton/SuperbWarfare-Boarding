@@ -6,7 +6,10 @@ import java.util.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
@@ -16,7 +19,8 @@ import net.minecraft.world.phys.Vec3;
  * The transient passenger never owns equipment, inventory or a second vehicle. */
 public final class Squadron {
     private Squadron(){}
-    static final int COVER=0, HUNT=1, SCREEN=2, HOLD=3, REGROUP=4, DISMISS=5;
+    private static final String ROSTER="BoardingRoster";
+    private static final TicketType<UUID> REJOIN=TicketType.create("sortie_rejoin",UUID::compareTo,100);
     private static final String TAG="BoardingEscort";
     private static final Map<UUID,Flight> active=new LinkedHashMap<>();
     private static final Map<ServerPlayer,Long> radio=new WeakHashMap<>();
@@ -34,7 +38,7 @@ public final class Squadron {
         if(!crew.enabled()||bay<1||bay>3||owner==null)return;
         var plan=crew.write();
         plan.putUUID("owner",owner);plan.putUUID("lead",lead);plan.putInt("bay",bay);
-        plan.putInt("order",COVER);
+        plan.putBoolean("hold",false);
         v.getPersistentData().put(TAG,plan);
         track(v);
     }
@@ -50,6 +54,12 @@ public final class Squadron {
         if(wing==null||wing.v!=v)return;
         active.remove(v.getUUID());
         v.getPersistentData().remove(TAG);
+        Entity chief=v.level() instanceof ServerLevel level?level.getEntity(wing.lead):null;
+        if(chief!=null){
+            var roster=chief.getPersistentData().getCompound(ROSTER);
+            if(roster.hasUUID("unit"+wing.bay)&&v.getUUID().equals(roster.getUUID("unit"+wing.bay)))
+                roster.remove("escort"+wing.bay);
+        }
         if(wing.pilot!=null)wing.pilot.discard();
         if(v.isAlive()&&!v.isVehicle())wing.brake();
     }
@@ -58,11 +68,16 @@ public final class Squadron {
         var wing=active.get(v.getUUID());
         if(wing==null||wing.v!=v||!player.getUUID().equals(wing.owner)||player.isSpectator()||
                 Departure.towing(v)||player.level()!=v.level()||v.getBoundingBox().distanceToSqr(player.getEyePosition())>36)return false;
-        wing.report(player,15,true);cancel(v);
+        var savedPlan=wing.plan.copy();
+        cancel(v);
         if(!player.startRiding(v,true)){
-            assign(v,wing.owner,wing.lead,wing.bay,wing.crew);
+            v.getPersistentData().put(TAG,savedPlan);
+            track(v);
+            var restored=flight(v);
+            if(restored!=null)restored.trackRoute(player.getServer());
             return true;
         }
+        wing.report(player,15,true);
         for(Flight f:active.values())if(f.owner.equals(wing.owner)&&f.lead.equals(wing.lead)){
             f.lead=v.getUUID();f.plan.putUUID("lead",v.getUUID());
         }
@@ -76,35 +91,67 @@ public final class Squadron {
         var n=new CompoundTag();
         for(int i=0;i<team.length;i++)if(team[i]!=null)n.putUUID("unit"+i,team[i].getUUID());
         var saved=n.copy();saved.putUUID("captain",captain.getUUID());
-        team[0].getPersistentData().put("BoardingRoster",saved);
+        for(int i=1;i<team.length;i++)if(team[i]!=null&&assigned(team[i])){
+            saved.putLong("escort"+i,team[i].chunkPosition().toLong());
+            saved.putBoolean("hold",team[i].getPersistentData().getCompound(TAG).getBoolean("hold"));
+        }
+        team[0].getPersistentData().put(ROSTER,saved);
         return n;
     }
     static void refresh(ServerPlayer captain){
         var lead=captain.getVehicle();
         if(!Vehicles.isVehicle(lead)||!Departure.driving(lead,captain))return;
-        var saved=lead.getPersistentData().getCompound("BoardingRoster");
+        var saved=lead.getPersistentData().getCompound(ROSTER);
         if(!saved.hasUUID("captain")||!captain.getUUID().equals(saved.getUUID("captain")))return;
         var n=new CompoundTag();
         n.putUUID("unit0",lead.getUUID());
         for(int i=1;i<=3;i++)if(saved.hasUUID("unit"+i))n.putUUID("unit"+i,saved.getUUID("unit"+i));
         Network.reply(captain,n);
     }
-    static void command(ServerPlayer player,int mode,int bay){
-        if(mode<COVER||mode>DISMISS||bay<0||bay>3)return;
+    static void toggle(ServerPlayer player){
         var lead=player.getVehicle();
-        if(lead==null||!Vehicles.isVehicle(lead)||!Departure.driving(lead,player))return;
-        int changed=0;
-        for(var wing:List.copyOf(active.values())){
-            if(!wing.owner.equals(player.getUUID())||!wing.lead.equals(lead.getUUID())||wing.v.level()!=player.level()
-                    ||bay!=0&&bay!=wing.bay)continue;
-            changed++;
-            if(mode==DISMISS){cancel(wing.v);continue;}
-            wing.plan.putInt("order",mode);
-            wing.target=null;wing.recall=0;wing.hold=wing.v.position();
-            wing.retarget=true;
-            wing.report(player,mode==HOLD?11:mode==REGROUP?13:mode==HUNT?3:5,false);
+        if(!Vehicles.isVehicle(lead)||!Departure.driving(lead,player)||Departure.towing(lead))return;
+        var saved=lead.getPersistentData().getCompound(ROSTER);
+        if(!saved.hasUUID("captain")||!player.getUUID().equals(saved.getUUID("captain"))){
+            player.displayClientMessage(Component.translatable("sortie.wing.none"),true);return;
         }
-        player.displayClientMessage(Component.translatable(changed==0?"sortie.wing.none":"sortie.wing.order"+mode),true);
+        boolean hold=!saved.getBoolean("hold");
+        boolean changed=false;
+        for(int i=1;i<=3;i++){
+            if(!saved.hasUUID("unit"+i)||!saved.contains("escort"+i))continue;
+            UUID id=saved.getUUID("unit"+i);
+            var wing=active.get(id);
+            if(wing==null||wing.v.isRemoved()){
+                // A parked unit may have unloaded. Wake only its last known chunk,
+                // once on recall, never force the entire route or spawn a copy.
+                if(!hold)player.serverLevel().getChunkSource().addRegionTicket(
+                        REJOIN,new ChunkPos(saved.getLong("escort"+i)),2,id);
+            }else{
+                if(!wing.belongs(player,lead))continue;
+                wing.setHold(hold);
+                wing.report(player,hold?11:13,false);
+            }
+            changed=true;
+        }
+        if(changed)saved.putBoolean("hold",hold);
+        player.displayClientMessage(Component.translatable(!changed?"sortie.wing.none":
+                hold?"sortie.wing.hold":"sortie.wing.follow"),true);
+    }
+    /** Vehicle weapons can attribute a hit to the hull instead of updating the
+     * player's melee counters. Feed successful hits into the same target list. */
+    public static void damaged(LivingEntity victim,Entity attacker){
+        if(active.isEmpty()||attacker==null||victim.level().isClientSide)return;
+        var root=attacker.getRootVehicle();
+        if(!(victim instanceof ServerPlayer)&&!(attacker instanceof ServerPlayer)&&!Vehicles.isVehicle(root))return;
+        for(var wing:active.values()){
+            if(wing.v.level()!=victim.level()||wing.held())continue;
+            if(victim.getUUID().equals(wing.owner)&&attacker instanceof LivingEntity hostile){
+                wing.threat=hostile;wing.threatUntil=victim.level().getGameTime()+160;
+            }else if(attacker.getUUID().equals(wing.owner)||root.getUUID().equals(wing.lead)){
+                wing.focus=victim;wing.focusUntil=victim.level().getGameTime()+160;
+            }else continue;
+            wing.retarget=true;
+        }
     }
     static void tick(MinecraftServer server){
         if(active.isEmpty())return;
@@ -113,6 +160,7 @@ public final class Squadron {
             if(v.isRemoved()||v.level().getServer()!=server){active.remove(v.getUUID(),wing);continue;}
             if(!assigned(v)||!v.isAlive()||Vehicles.wreck(v)||Vehicles.hp(v)<=0){cancel(v);continue;}
             if(!Departure.towing(v))wing.think(server);
+            else wing.trackRoute(server);
         }
     }
     static final class Flight {
@@ -125,7 +173,8 @@ public final class Squadron {
         final EscortPath path;
         boolean retarget;
         WingPilot pilot;
-        LivingEntity target;
+        LivingEntity target,focus,threat;
+        long focusUntil,threatUntil;
         Vec3 hold,lastSeen;
         int recall,lost,quiet,delay,empty;
         float hp;
@@ -133,7 +182,42 @@ public final class Squadron {
         Flight(Entity v,CompoundTag plan){
             this.v=v;this.plan=plan;this.owner=plan.getUUID("owner");this.lead=plan.getUUID("lead");
             crew=CrewAssignment.read(plan);bay=plan.getInt("bay");hp=Vehicles.hp(v);
-            path=new EscortPath(v,bay);hold=v.position();quiet=300+v.level().getRandom().nextInt(400);
+            path=new EscortPath(v,bay);quiet=300+v.level().getRandom().nextInt(400);
+            hold=held()&&plan.contains("anchorX")?new Vec3(plan.getDouble("anchorX"),
+                    plan.getDouble("anchorY"),plan.getDouble("anchorZ")):v.position();
+            retarget=true;
+        }
+        boolean belongs(ServerPlayer player,Entity chief){
+            return owner.equals(player.getUUID())&&lead.equals(chief.getUUID())&&player.level()==v.level();
+        }
+        boolean held(){return plan.getBoolean("hold");}
+        void setHold(boolean wait){
+            if(held()==wait)return;
+            plan.putBoolean("hold",wait);
+            target=focus=threat=null;recall=0;retarget=!wait;
+            path.reset();
+            if(wait){
+                anchor();
+                if(!Departure.towing(v)&&!path.air)brake();
+            }
+        }
+        private void anchor(){
+            hold=v.position();
+            plan.putDouble("anchorX",hold.x);plan.putDouble("anchorY",hold.y);plan.putDouble("anchorZ",hold.z);
+        }
+        void trackRoute(MinecraftServer server){
+            if(!(v.level() instanceof ServerLevel level))return;
+            Entity chief=level.getEntity(lead);
+            if(chief==null)return;
+            var roster=chief.getPersistentData().getCompound(ROSTER);
+            if(!roster.hasUUID("unit"+bay)||!roster.getUUID("unit"+bay).equals(v.getUUID()))return;
+            roster.putLong("escort"+bay,v.chunkPosition().toLong());
+            setHold(roster.getBoolean("hold"));
+            if(held()&&Departure.towing(v))anchor();
+            var captain=server.getPlayerList().getPlayer(owner);
+            if(captain!=null&&captain.getVehicle()==chief&&(!held()||Departure.towing(v))
+                    &&(v.tickCount+bay)%24==0&&chief.distanceToSqr(v)>40*40)
+                level.getChunkSource().addRegionTicket(REJOIN,v.chunkPosition(),2,v.getUUID());
         }
         void brake(){
             path.stop();
@@ -167,32 +251,34 @@ public final class Squadron {
             return other!=null&&other.level()==v.level()&&other.isAlive()&&!other.isSpectator()&&!other.isInvulnerable()
                     &&!friendly(other,captain)&&v.distanceToSqr(other)<112*112&&captain.distanceToSqr(other)<128*128;
         }
-        int priority(LivingEntity e,ServerPlayer captain,int mode){
-            if(!valid(e,captain))return 0;
-            if(captain.getLastHurtByMob()==e&&captain.tickCount-captain.getLastHurtByMobTimestamp()<160)return 7;
-            if(e instanceof Mob mob&&(mob.getTarget()==captain||mob.getTarget()==pilot))return 6;
-            if(captain.getLastHurtMob()==e&&captain.tickCount-captain.getLastHurtMobTimestamp()<160)return 5;
-            if(e==pilot.getLastHurtByMob()&&pilot.tickCount-pilot.getLastHurtByMobTimestamp()<100)return 4;
-            if(!(e instanceof Enemy)||mode==SCREEN)return 0;
-            if(mode==HUNT)return 3;
-            return captain.distanceToSqr(e)<38*38||v.distanceToSqr(e)<22*22?2:0;
+        int priority(LivingEntity e,ServerPlayer captain){
+            if(held()||!valid(e,captain))return 0;
+            long now=v.level().getGameTime();
+            if(e==threat&&now<threatUntil||captain.getLastHurtByMob()==e&&captain.tickCount-captain.getLastHurtByMobTimestamp()<160)return 7;
+            if(e instanceof Mob mob&&(mob.getTarget()==captain||pilot!=null&&mob.getTarget()==pilot
+                    ||mob.getTarget() instanceof WingPilot friend&&friend.getVehicle()!=null
+                    &&flight(friend.getVehicle())!=null&&owner.equals(flight(friend.getVehicle()).owner)))return 6;
+            if(e==focus&&now<focusUntil||captain.getLastHurtMob()==e&&captain.tickCount-captain.getLastHurtMobTimestamp()<160)return 5;
+            if(pilot!=null&&e==pilot.getLastHurtByMob()&&pilot.tickCount-pilot.getLastHurtByMobTimestamp()<100)return 4;
+            return e instanceof Enemy&&(captain.distanceToSqr(e)<64*64||v.distanceToSqr(e)<36*36)?2:0;
         }
-        void acquire(ServerPlayer captain,int mode){
-            double best=-Double.MAX_VALUE;
+        void acquire(ServerPlayer captain){
+            double best=Double.POSITIVE_INFINITY;
             LivingEntity chosen=null;
             int rank=0;
-            var nearby=v.level().getEntitiesOfClass(LivingEntity.class,v.getBoundingBox().inflate(mode==HUNT?88:60,50,mode==HUNT?88:60),
-                    e->e instanceof Enemy||e==captain.getLastHurtByMob()||e==captain.getLastHurtMob()||e==pilot.getLastHurtByMob());
-            for(var e:nearby){
-                int r=priority(e,captain,mode);
-                if(r==0)continue;
-                double cost=v.distanceTo(e)+.3*captain.distanceTo(e);
-                // Disperse on the first attack pass, but concentrate fire on immediate threats.
-                if(mode==HUNT&&r<6||r<5)for(var other:active.values())
-                    if(other!=this&&other.target==e&&other.lead.equals(lead))cost+=mode==HUNT?155:46;
-                double score=r*64-cost+(target==e?18:0);
-                if(score>best&&path.visible(e.getBoundingBox().getCenter())){
-                    best=score;chosen=e;rank=r;
+            long now=v.level().getGameTime();
+            if(now>=focusUntil)focus=null;
+            if(now>=threatUntil)threat=null;
+            Set<LivingEntity> candidates=new LinkedHashSet<>();
+            Collections.addAll(candidates,threat,focus,captain.getLastHurtByMob(),captain.getLastHurtMob(),pilot.getLastHurtByMob(),target);
+            candidates.addAll(v.level().getEntitiesOfClass(Mob.class,captain.getBoundingBox().inflate(64,52,64),
+                    e->e instanceof Enemy||e.getTarget()==captain||e.getTarget() instanceof WingPilot));
+            for(var e:candidates){
+                int r=priority(e,captain);
+                if(r==0||r<rank)continue;
+                double cost=v.distanceTo(e)+.35*captain.distanceTo(e)-(target==e?9:0);
+                if((r>rank||cost<best)&&path.visible(e.getBoundingBox().getCenter())){
+                    best=cost;chosen=e;rank=r;
                 }
             }
             if(chosen==null){
@@ -205,12 +291,18 @@ public final class Squadron {
         void think(MinecraftServer server){
             var captain=server.getPlayerList().getPlayer(owner);
             if(pilot!=null&&(!pilot.isAlive()||pilot.getVehicle()!=v)){cancel(v);return;}
+            trackRoute(server);
             if(captain==null||captain.level()!=v.level()||!captain.isAlive()||captain.getVehicle()==null
                     ||!lead.equals(captain.getVehicle().getUUID())||!Departure.driving(captain.getVehicle(),captain)){
-                if(++lost>600)cancel(v);else if(lost==1)brake();
+                if(lost++==0){brake();path.reset();}
+                if(held()&&path.air)path.station(hold);
+                else if(!held()&&lost>600)cancel(v);
                 return;
             }
             lost=0;
+            // Limitless clears passengers on its first entity tick. On a
+            // reload the assignment may already exist before that tick.
+            if(pilot==null&&Vehicles.limitless(v)&&v.tickCount<2)return;
             if(!deploy()){cancel(v);return;}
             Entity chief=captain.getVehicle();
             if(!reportReady){report(captain,path.air?0:1,false);reportReady=true;}
@@ -224,16 +316,14 @@ public final class Squadron {
             boolean danger=health<Math.max(1,Vehicles.maxHp(v)*.22)||reserve;
             if(danger&&!breaking)report(captain,6,false);
             breaking=danger;
-            int mode=plan.getInt("order");
-            if(mode==REGROUP&&chief.distanceToSqr(v)<24*24){
-                mode=COVER;plan.putInt("order",mode);report(captain,13,false);
-            }
             if(delay>0)delay--;
             if(recall>0)recall--;
-            if(mode>=HOLD||danger||chief.distanceToSqr(v)>128*128){target=null;recall=0;}
+            boolean wait=held();
+            boolean recovering=path.outOfFormation(chief);
+            if(wait||danger||recovering||capacity>0&&fuel<=0){target=null;recall=0;retarget=true;}
             else if(retarget||(v.tickCount+bay*3)%9==0){
                 retarget=false;
-                acquire(captain,mode);
+                acquire(captain);
             }
             if(target!=null&&!valid(target,captain)){target=null;recall=0;report(captain,7,false);}
             Vec3 aim=null;
@@ -252,12 +342,12 @@ public final class Squadron {
             }else {pilot.setYHeadRot(v.getYRot());pilot.setXRot(0);}
             Vec3 objective=aim!=null?aim:recall>0?lastSeen:null;
             if(capacity>0&&fuel<=0)path.stop();
-            else if(mode==HOLD)path.station(hold);
-            else path.follow(chief,objective,danger,mode==HUNT);
-            if(path.diverted)report(captain,12,false);
+            else if(wait)path.station(hold);
+            else path.follow(chief,objective,danger);
+            if(!wait&&path.diverted)report(captain,12,false);
             if(--quiet<=0){
                 if(target!=null)report(captain,v.level().getRandom().nextBoolean()?3:4,false);
-                else if(mode==HOLD)report(captain,11,false);
+                else if(wait)report(captain,11,false);
                 else if(!low&&chief.distanceToSqr(v)<50*50)report(captain,path.air&&v.level().getRandom().nextBoolean()?0:1,false);
                 quiet=360+v.level().getRandom().nextInt(401);
             }

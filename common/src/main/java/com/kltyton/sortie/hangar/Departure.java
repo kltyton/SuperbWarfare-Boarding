@@ -167,7 +167,7 @@ public final class Departure {
             if(v.level().hasChunkAt(base)&&v.level().getBlockEntity(base) instanceof Hangar h
                     &&h.doors.installed()&&h.doors.opening(true,0)<.999)continue;
             if(advance(v,n,now)){
-                if(n.contains("blocked"))Squadron.cancel(v);
+                // An obstructed tow ends here. Assigned pilots can still join via their own route.
                 release(v,p);
             }
         }

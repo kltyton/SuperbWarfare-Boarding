@@ -393,7 +393,7 @@ public abstract class Hangar extends BlockEntity {
         if(p==null||!p.isAlive()||p.isSpectator())return;
         if(a.op()==Action.CAPTURE){capture(p,a);return;}
         if(a.op()==Action.ROSTER){Squadron.refresh(p);return;}
-        if(a.op()==Action.ORDER){Squadron.command(p,a.a(),a.b());return;}
+        if(a.op()==Action.ORDER){Squadron.toggle(p);return;}
         if(a.op()==Action.SKIP){Departure.skip(p);return;}
         if(!p.level().hasChunkAt(a.center())||!(p.level().getBlockEntity(a.center()) instanceof Hangar h))return;
         h.init();

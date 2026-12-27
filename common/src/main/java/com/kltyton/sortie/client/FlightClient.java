@@ -23,10 +23,7 @@ public final class FlightClient {
     // Keep the vehicle's exit, landing gear and thermal vision keys free.
     public static final KeyMapping[] KEYS={key("skip",GLFW.GLFW_KEY_BACKSLASH),
             key("radio",GLFW.GLFW_KEY_LEFT_BRACKET),key("flight",GLFW.GLFW_KEY_RIGHT_BRACKET),
-            key("entry",GLFW.GLFW_KEY_UNKNOWN),key("cinema",GLFW.GLFW_KEY_UNKNOWN),
-            key("cover",GLFW.GLFW_KEY_UNKNOWN),key("split",GLFW.GLFW_KEY_UNKNOWN),
-            key("assist",GLFW.GLFW_KEY_UNKNOWN),key("hold",GLFW.GLFW_KEY_UNKNOWN),
-            key("regroup",GLFW.GLFW_KEY_UNKNOWN)};
+            key("entry",GLFW.GLFW_KEY_UNKNOWN),key("cinema",GLFW.GLFW_KEY_UNKNOWN)};
     private record Models(long rev,Entity[] vehicles){}
     private static final Map<Hangar,Models> view=new WeakHashMap<>();
     private static final Map<Hangar,AssemblyScene> factory=new WeakHashMap<>();
@@ -119,13 +116,10 @@ public final class FlightClient {
         TerminalAudio.tick(inTransit);
         VehicleRadio.tick();
         FlightDirector.tick(taxi||boarding>0);
-        while(KEYS[1].consumeClick())if(!taxi&&boarding==0)VehicleRadio.open(false);
-        while(KEYS[2].consumeClick())if(!taxi&&boarding==0)VehicleRadio.open(true);
-        for(int mode=0;mode<5;mode++){
-            while(KEYS[5+mode].consumeClick()){
-                if(!taxi&&boarding==0&&MC.screen==null&&MC.player!=null&&Vehicles.isVehicle(MC.player.getVehicle()))
-                    VehicleRadio.order(mode,0);
-            }
+        while(KEYS[1].consumeClick())if(!taxi&&boarding==0)VehicleRadio.open();
+        while(KEYS[2].consumeClick()){
+            if(!taxi&&boarding==0&&MC.screen==null&&MC.player!=null&&Vehicles.isVehicle(MC.player.getVehicle()))
+                Network.send(new Action(BlockPos.ZERO,0,Action.ORDER,0,0,0));
         }
         if(MC.level==null||MC.player==null){discDraft=null;view.clear();factory.clear();Hangar.VISIBLE.clear();Scene.clear();Blueprint.reset();finish();return;}
         if(boarding>0){

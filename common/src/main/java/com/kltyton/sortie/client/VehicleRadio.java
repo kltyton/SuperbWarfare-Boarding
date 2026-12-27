@@ -1,12 +1,9 @@
 package com.kltyton.sortie.client;
 
-import com.kltyton.sortie.Network;
 import com.kltyton.sortie.Platform;
-import com.kltyton.sortie.hangar.Action;
 import com.kltyton.sortie.hangar.Vehicles;
 import com.kltyton.sortie.voice.RadioFeed;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -64,12 +61,11 @@ public final class VehicleRadio {
         if(RadioFeed.sharing()&&(ride==null||station==null||!station.shareable()||!RadioFeed.ready()||MC.isPaused()))
             RadioFeed.share(false);
     }
-    public static void open(boolean orders){
+    public static void open(){
         if(MC.screen!=null||ride==null||!Vehicles.isVehicle(ride))return;
         if(player==null)player=new DeckMusic(true);
-        else if(!orders)player.reload();
-        MC.setScreen(new CockpitScreen(orders));
+        else player.reload();
+        MC.setScreen(new CockpitScreen());
     }
-    static void order(int mode,int bay){Network.send(new Action(BlockPos.ZERO,0,Action.ORDER,mode,bay,0));}
     static boolean installed(){return Platform.present("voicechat");}
 }

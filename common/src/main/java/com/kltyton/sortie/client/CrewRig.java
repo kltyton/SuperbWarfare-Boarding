@@ -172,6 +172,8 @@ final class CrewRig {
             rig.animate(neck,turn,gaze,task,time,stride,walking,work,beat);
         }finally{p.popPose();}
     }
+    private static final net.minecraft.world.item.ItemStack FLIGHT_HELMET=
+            new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_HELMET);
     static void pilot(Scene scene,Vec3 pos,float yaw,double turn,double gaze,int seat,
                       com.kltyton.sortie.hangar.CrewAssignment spec,double time,double stride,double walking,double gesture,double pivot,int light){
         boolean lead=seat==0;
@@ -179,7 +181,7 @@ final class CrewRig {
         var rig=new CrewRig(scene,light,lead?Pilot.playerSkin():PilotRenderer.texture(spec.skin(),slim),slim);
         var gear=lead?net.minecraft.client.Minecraft.getInstance().player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD)
                 :spec.helmet().isEmpty()?net.minecraft.world.item.ItemStack.EMPTY:com.kltyton.sortie.hangar.PilotHelmets.model(spec.helmet());
-        if(lead&&gear.isEmpty())gear=new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_HELMET);
+        if(lead&&gear.isEmpty())gear=FLIGHT_HELMET;
         Vec3 rel=pos.subtract(scene.camera());
         var p=scene.pose();
         int carry=lead||seat==2?-1:1;

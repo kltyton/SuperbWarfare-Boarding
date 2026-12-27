@@ -266,7 +266,8 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
             helmet.setHeadPose(new net.minecraft.core.Rotations(7,19,-5));
         }
         Vec3 pos=at.add(offset.yRot((float)Math.toRadians(-yaw)));
-        helmet.setItemSlot(EquipmentSlot.HEAD,head.copy());
+        if(!ItemStack.matches(helmet.getItemBySlot(EquipmentSlot.HEAD),head))
+            helmet.setItemSlot(EquipmentSlot.HEAD,head.copy());
         helmet.moveTo(pos.x,pos.y,pos.z,yaw,0);
         helmet.yBodyRot=helmet.yBodyRotO=helmet.yHeadRot=helmet.yHeadRotO=yaw;
         Vec3 d=pos.subtract(camera);

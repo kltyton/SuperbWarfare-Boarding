@@ -425,14 +425,26 @@ final class CameraRig {
         aim(target,clip(target,eye),112);
     }
     double workLens=45;
-    void assembly(Entity v,float progress,int completed,int duration){
+    void assembly(Entity v,float progress,int completed,int duration,AssemblyTransport floor){
         var p=VehicleGeometry.profile(v);
         double d=Math.max(.8,p.halfLength()),w=Math.max(.6,p.halfWidth()),h=Math.max(1,p.height());
         double height=Math.min(h*.43,d*.33+.48);
         Vec3 target,eye;
         int shot;
         workLens=45;
-        if(completed<0&&progress<.832){
+        var delivery=floor==null?null:floor.active(progress);
+        if(completed<0&&delivery!=null&&delivery.jack){
+            double side=delivery.section==3?-1:1;
+            double u=Mth.clamp(delivery.local(progress),0.,1.);
+            boolean air=Vehicles.kind(v).equals("AIRPLANE")||Vehicles.kind(v).equals("HELICOPTER");
+            double axle=air?Math.min(2.1,w*.24):w;
+            double reach=Mth.smoothstep(Mth.clamp((u-.08)/.42,0.,1.));
+            // Look back along the hub line. The operator and the service cart
+            // stay behind the spindle, not between the wheel and the lens.
+            target=GroundCrew.at(v,side*(axle+.52*(1-reach)),Math.max(.4,Math.min(.98,h*.23)),d*(air?-.12:.48));
+            eye=GroundCrew.at(v,side*(axle+2.92-.97*u),1.58-.78*u,d*(air?.41:1.02)+2.47-.86*u);
+            workLens=43;shot=166+delivery.section;
+        }else if(completed<0&&progress<.832){
             // Share the dispatch clock with the floor. The opening take stays
             // on the same side of the lane from the push through the first fit.
             double t=Mth.clamp(progress/.226,0,1);
@@ -450,15 +462,20 @@ final class CameraRig {
                 shot=161;workLens=54;
             }else if(progress<.532){
                 double u=(progress-.425)/.107;
+                boolean end=new AssemblyRecipe(Vehicles.key(v),Vehicles.kind(v)).runningGear();
                 double z=d*(d>3.5?.52:.24);
                 double side=Vehicles.kind(v).equals("AIRPLANE")?Math.max(1.48,Math.min(w*.25,2.14)):w;
                 target=GroundCrew.at(v,-side-.47,1.07,z);
                 eye=GroundCrew.at(v,-side-.38+.85*u,1.51-.31*u,z+3.12+.24*u);
+                if(end){
+                    target=GroundCrew.at(v,-Math.max(.49,w*.42),1.04,d+.18);
+                    eye=GroundCrew.at(v,-w-2.29+.43*u,1.57-.39*u,d+1.82+.33*u);
+                }
                 workLens=41;shot=162;
             }else{
                 double u=(progress-.532)/.30;
                 target=GroundCrew.at(v,-1.12+2.6*u,Math.max(1.25,height*.85),2.31);
-                eye=GroundCrew.at(v,6.46-3.75*u,3.78+1.57*u,12.83);
+                eye=GroundCrew.at(v,Math.min(8.1,w+4.2)-1.53*u,3.78+1.57*u,Math.min(9.45,d+4.35));
                 workLens=55;shot=163;
             }
         }else if(completed<14){

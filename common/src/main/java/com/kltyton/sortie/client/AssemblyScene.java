@@ -36,6 +36,11 @@ final class AssemblyScene {
     private final List<Line> lines=new ArrayList<>();
     private record Line(Vec3 start,Vec3 end,float yaw,boolean delivery,CrewGaze neck){}
     private static final double AISLE=9.45;
+    private boolean endStations;
+    static AssemblyTransport floor(Hangar h){
+        var cell=idle.get(h);
+        return cell==null?null:cell.lanes();
+    }
     private static Vec3 home(Hangar h,Berth station,int index){
         int side=index%2==0?-1:1;
         double z=index<2?4.83:index<4?-4.18:side*7.18;
@@ -119,6 +124,7 @@ final class AssemblyScene {
         var shape=VehicleGeometry.profile(v);
         boolean aircraft="AIRPLANE".equals(Vehicles.kind(v));
         boolean big=shape.halfLength()>3.5;
+        endStations=new AssemblyRecipe(Vehicles.key(v),Vehicles.kind(v)).runningGear();
         double w=shape.halfWidth();
         double zFront=shape.halfLength();
         for(int i=4;i<6;i++){
@@ -135,13 +141,17 @@ final class AssemblyScene {
             int side=i%2==0?-1:1;
             float yaw=v.getYRot()+side*90;
             double z=zFront*(big?(i<2?.52:-.37):.24);
+            // The running-gear tools travel up both flanks. Service the front
+            // and rear cross-members from the ends, outside their swept volume.
+            if(endStations)yaw=v.getYRot()+(i<2?180:0);
             double r=aircraft?Math.max(1.48,Math.min(w*(i<2?.25:.40),i<2?2.14:3.4)):w;
             Vec3 end=home;
             double reach=0;
             if(big||i<2)for(int k=0;k<9;k++){
                 double x=r+.80+k*.47;
                 if(x>AISLE-.32)break;
-                Vec3 target=PilotShow.support(v,GroundCrew.at(v,side*x,0,z));
+                Vec3 target=endStations?PilotShow.support(v,GroundCrew.at(v,side*Math.max(.49,w*.42),0,
+                        (i<2?1:-1)*(zFront+.78+k*.47))):PilotShow.support(v,GroundCrew.at(v,side*x,0,z));
                 if(!passable(v,home,target,yaw,true))continue;
                 end=target;reach=x;break;
             }
@@ -204,6 +214,7 @@ final class AssemblyScene {
     }
     // Keep the cross aisle clear until the centre module has passed.
     private double release(Post p){
+        if(endStations)return job.duration()*(p.offset<26?.196:.29)+p.offset*.17;
         return p.offset*.14+(p.offset==0||p.offset==26?Math.min(58,job.duration()*.117):12);
     }
     private double travel(Post p,double elapsed,double left){
@@ -230,6 +241,10 @@ final class AssemblyScene {
         double cycle=t%152;
         return Math.min(ease(cycle/7.),1-ease((cycle-111)/8.));
     }
+    private double contact(Post post){
+        double frame=Math.max(.172,transport.fitted(0));
+        return endStations?Math.max(frame,transport.fitted(post.offset<26?1:2)):frame;
+    }
     private static boolean strike(double phase){
         return phase>=5&&phase<23&&((int)phase%7)!=2;
     }
@@ -245,7 +260,7 @@ final class AssemblyScene {
         for(var p:posts){
             double time=clock(p,now,0),phase=time%38;
             double left=job.finish()-now;
-            if(p.reach==0||job.duration()-left-approach(p)-release(p)<21||work(time)<.985)continue;
+            if(p.reach==0||job.progress(now,0)<contact(p)+.018||job.duration()-left-approach(p)-release(p)<21||work(time)<.985)continue;
             Vec3 tip=p.tip(time);
             if(p.welder){
                 if(!strike(phase))continue;
@@ -296,7 +311,8 @@ final class AssemblyScene {
             double stationed=elapsed-approach(p)-release(p);
             double shield=p.reach==0?0:ease((stationed+3)/13)*ease((left+8)/14);
             double grip=p.reach==0?0:ease((stationed-10)/11)*ease((left-6)/13);
-            fitter(s,p,location(p,elapsed,left),t,pos,grip*ease((progress-.171)/.036),shield,left>10&&progress>.178);
+            double contact=contact(p);
+            fitter(s,p,location(p,elapsed,left),t,pos,grip*ease((progress-contact)/.023),shield,left>10&&progress>contact);
         }
     }
     private static void fitter(Scene s,Post p,Vec3 feet,double time,double u,double grip,double shield,boolean working){
@@ -324,8 +340,10 @@ final class AssemblyScene {
         // The chassis sits on jacks until both sides of the running gear are fitted.
         var shape=VehicleGeometry.profile(v);
         double h=Math.min(shape.height()*.37,shape.halfLength()>3.5?1.3:.84);
+        if(transport.supportHeight()>.14)h=Math.max(.11,transport.supportHeight()-.06);
         double d=shape.halfLength()*.21;
-        double extension=ease(progress/.072)*(1-ease((progress-.822)/.098));
+        double supported=Math.max(.83,Math.max(transport.fitted(3),transport.fitted(4)));
+        double extension=ease(progress/.072)*(1-ease((progress-supported)/Math.min(.093,.999-supported)));
         if(extension<.01)return;
         int light=LevelRenderer.getLightColor(MC.level,v.blockPosition().above());
         for(int side:new int[]{-1,1}){

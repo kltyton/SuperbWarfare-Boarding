@@ -12,8 +12,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.resources.ResourceLocation;
 import org.ywzj.vehicle.vehicle.part.PartUnit;
 import org.ywzj.vehicle.vehicle.part.DecorationUnit;
-import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
-import java.util.List;
+import org.ywzj.vehicle.vehicle.part.SuspensionUnit;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -29,6 +28,12 @@ abstract class LimitlessPoseMixin {
         if(!cabin){
             LimitlessModel.pose(vehicle,partial,model);
             AssemblyParts.pose(vehicle,model);
+            if(AssemblyParts.collecting(vehicle)){
+                for(var part:vehicle.getPartUnits()){
+                    if(!part.isDetached()&&part.rendersBone())
+                        AssemblyParts.carrier(part.getRenderBoneName(),part instanceof SuspensionUnit);
+                }
+            }
         }
     }
 
@@ -43,10 +48,5 @@ abstract class LimitlessPoseMixin {
     @WrapOperation(method="render(Lorg/ywzj/vehicle/entity/vehicle/AbstractVehicle;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",at=@At(value="INVOKE",target="Lorg/ywzj/vehicle/vehicle/part/DecorationUnit;render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;IF)V"),remap=false)
     private void boarding$trim(DecorationUnit unit,PoseStack stack,MultiBufferSource buffer,int light,float partial,Operation<Void> original){
         AssemblyParts.accessory(stack,"",()->original.call(unit,stack,buffer,light,partial));
-    }
-    @WrapOperation(method="render(Lorg/ywzj/vehicle/entity/vehicle/AbstractVehicle;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",at=@At(value="INVOKE",target="Lorg/ywzj/vehicle/client/resource/vehicle/VehicleBedrockModel;renderSpecialBones(Lcom/github/mcmodderanchor/simplebedrockmodel/v2/common/model/runtime/BakedModelInstance;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/resources/ResourceLocation;IILjava/util/List;Z)V"),remap=false)
-    private void boarding$fittings(VehicleBedrockModel asset,BakedModelInstance model,PoseStack stack,MultiBufferSource buffer,
-            ResourceLocation texture,int light,int overlay,List<?> bones,boolean translucent,Operation<Void> original){
-        AssemblyParts.accessory(stack,"",()->original.call(asset,model,stack,buffer,texture,light,overlay,bones,translucent));
     }
 }

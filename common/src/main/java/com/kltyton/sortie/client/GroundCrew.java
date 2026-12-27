@@ -71,12 +71,21 @@ public final class GroundCrew {
     }
     private static Clip squadVoice,intro;
     static void stopIntro(){RadioHud.stop(intro);stop(intro);intro=null;}
+    static void leader(){
+        stopIntro();
+        if(!Settings.chatter||preference.equals("off")||Settings.groundVolume==0)return;
+        calls.clear();stop(voice);voice=null;line=-1;
+        intro=play(language()+"_3",.97f,false,true);
+    }
+    private static String language(){
+        String code=MC.getLanguageManager().getSelected();
+        return preference.equals("auto")?(code.startsWith("zh_")?"zh":code.startsWith("ja_")?"ja":"en"):preference;
+    }
     static void intro(int position,CrewAssignment crew,boolean choosing){
         stopIntro();
         if(!Settings.chatter||preference.equals("off")||Settings.groundVolume==0)return;
         calls.clear();stop(voice);voice=null;line=-1;
-        String code=MC.getLanguageManager().getSelected();
-        String lang=preference.equals("auto")?(code.startsWith("zh_")?"zh":code.startsWith("ja_")?"ja":"en"):preference;
+        String lang=language();
         intro=play("meet_"+(crew.slim()?"slim_":"wide_")+lang+"_"+(position-1+(choosing?3:0)),.94f,false,true);
         RadioHud.speak(crew,position,intro);
     }
@@ -84,8 +93,7 @@ public final class GroundCrew {
         if(!Settings.chatter||preference.equals("off")||MC.player==null)return;
         int id=packet.getInt("wingLine");
         if(id<0||id>=16)return;
-        String code=MC.getLanguageManager().getSelected();
-        String lang=preference.equals("auto")?(code.startsWith("zh_")?"zh":code.startsWith("ja_")?"ja":"en"):preference;
+        String lang=language();
         stop(squadVoice);
         squadVoice=play("wing_"+(packet.getBoolean("slim")?"slim_":"wide_")+lang+"_"+id,.94f,false,true);
         RadioHud.speak(CrewAssignment.read(packet.getCompound("speaker")),packet.getInt("bay"),squadVoice);
@@ -94,8 +102,7 @@ public final class GroundCrew {
     }
     static void say(int id){
         if(preference.equals("off")||!Settings.chatter||Settings.groundVolume==0||id==line&&voice!=null&&MC.getSoundManager().isActive(voice))return;
-        String code=MC.getLanguageManager().getSelected();
-        String lang=preference.equals("auto")?(code.startsWith("zh_")?"zh":code.startsWith("ja_")?"ja":"en"):preference;
+        String lang=language();
         stop(voice);line=id;voice=play(lang+"_"+id,1,false,true);
     }
     static void end(){
@@ -129,7 +136,6 @@ public final class GroundCrew {
         }
         if(page==1&&phase==2)fx("cart",.29f);
 
-        if(page==2&&phase==74)fx("boots",.37f);
         if(page==3&&phase==18)say(4);
     }
 }

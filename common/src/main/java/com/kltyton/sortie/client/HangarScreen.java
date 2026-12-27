@@ -95,7 +95,7 @@ public abstract class HangarScreen extends Screen {
             finishAssembly();return;
         }
         if(reveal<0&&age%10==0)dirty=true;
-        rig.assembly(workpiece,run.progress(now,0),reveal,run.duration());
+        rig.assembly(workpiece,run.progress(now,0),reveal,run.duration(),AssemblyScene.floor(h));
     }
     private int[] slots;
     private int page,age,frame,bay,cursor,scroll,prior;
@@ -109,6 +109,8 @@ public abstract class HangarScreen extends Screen {
     private boolean editingSite(){return page==6||page==LAYOUT||page==ADVANCED;}
     private final CrewAssignment[] pilots={CrewAssignment.NONE,CrewAssignment.NONE,CrewAssignment.NONE,CrewAssignment.NONE};
     private final PilotShow cast=new PilotShow();
+    private FlightOverlay dialogue;
+    private String portraitLine="";
     private boolean squad,sending;
     private int standbyFrom,walkUntil,unlockAt,submittedAt;
     private boolean earlyMenu;
@@ -258,9 +260,14 @@ public abstract class HangarScreen extends Screen {
         squad=false;Arrays.fill(slots,1,4,-1);
         var bounds=new ArrayList<net.minecraft.world.phys.AABB>();
         if(instance(slots[0])!=null)bounds.add(Hangar.bounds(instance(slots[0])));
+        // Prefer the same medium as the lead. Preserve stock order within
+        // each group and fall back to mixed dispatch if spaces remain.
+        String medium=kind(slots[0]);
+        var candidates=new ArrayList<>(stock);
+        candidates.sort(Comparator.comparing(id->!medium.equals(kind(id))));
         for(int i=1;i<4;i++){
             if(bays[i]==null)continue;
-            for(int id:stock)if(id>=0&&!used(id,i)){
+            for(int id:candidates)if(id>=0&&!used(id,i)){
                 var v=Vehicles.create(minecraft.level,state.getCompound("item"+id),base,bays[i]);
                 if(v==null||!VehicleGeometry.clear(v,bays[i],base,false))continue;
                 var box=Hangar.bounds(v);
@@ -320,6 +327,7 @@ public abstract class HangarScreen extends Screen {
         int actor=actor();
         int elapsed=frame-walkUntil;
         if(page==2&&frame==unlockAt||page==8&&(frame==23||frame==82))dirty=true;
+        if(playerWalk()&&frame==27)GroundCrew.leader();
         if(actor>0&&elapsed==23){
             GroundCrew.intro(actor,currentPilot(),page==2);
             dirty=true;
@@ -338,7 +346,13 @@ public abstract class HangarScreen extends Screen {
         Entity vehicle=shown();
         if(vehicle!=null)rig.taxi(vehicle,frame);
     }
-    @Override public void removed(){rig.restore();GroundCrew.stopIntro();if(!FlightClient.retained(music))GroundCrew.end();hud=null;super.removed();}
+    @Override public void removed(){
+        if(page==9&&card!=null){
+            // A hovering row is only a preview. Keep the last confirmed emblem.
+            if(listCursor>=0&&library==Library.BADGES)card.select(originalBadge);
+            persistCard();
+        }
+        rig.restore();GroundCrew.stopIntro();if(!FlightClient.retained(music))GroundCrew.end();hud=null;super.removed();}
     @Override public void onClose(){if(page==5)FlightClient.skip();super.onClose();}
     private FlightOverlay hud;
     private String alert="";
@@ -635,6 +649,7 @@ public abstract class HangarScreen extends Screen {
                 if(kind==TeamFiles.SKINS){PilotSkins.refresh();skin=PilotSkins.id(p);}
                 else if(kind==TeamFiles.MARKS)card.refresh(p);
                 else {card.theme=p.getFileName().toString();entryTracks=music.songNames();}
+                if(page==9)persistCard();
                 dirty=true;
             }catch(java.io.IOException|RuntimeException e){notice("team.fileError");}
         },minecraft);
@@ -649,10 +664,12 @@ public abstract class HangarScreen extends Screen {
         page(9);
         typing=false;
     }
-    private void saveCard(){
-        if(!card.save()){notice("team.invalid");return;}
-        page(7);
+    private boolean persistCard(){
+        if(card.save())return true;
+        notice("team.invalid");
+        return false;
     }
+    private void saveCard(){if(persistCard())page(7);}
     private int editing;
     private String value(int field){
         return switch(field){case 0 -> card.name;case 1 -> card.signature;case 2 -> card.caption;default -> callsign;};
@@ -777,8 +794,11 @@ public abstract class HangarScreen extends Screen {
     private boolean editCall(int key){
         dirty=true;
         String text=value(editing);
-        if(key==GLFW.GLFW_KEY_ESCAPE){setText(before);typing=false;}
-        else if(key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER)typing=false;
+        if(key==GLFW.GLFW_KEY_ESCAPE||key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER){
+            if(page==9)persistCard();
+            else if(key==GLFW.GLFW_KEY_ESCAPE)setText(before);
+            typing=false;
+        }
         else if(Screen.isSelectAll(key))selectAll=true;
         else if(Screen.isPaste(key))insert(minecraft.keyboardHandler.getClipboard());
         else if(Screen.isCopy(key))minecraft.keyboardHandler.setClipboard(text);
@@ -922,6 +942,7 @@ public abstract class HangarScreen extends Screen {
             Network.send(Action.request(base,state.getLong("rev"),Action.TRACK,music.selectedKey()));
             TerminalAudio.waitForSync(base,music.selectedKey());return;
         }
+        if(page==9&&!persistCard())return;
         closeList(false);
     }
     private void closeList(boolean cancel){
@@ -989,6 +1010,7 @@ public abstract class HangarScreen extends Screen {
     private void back(){
         if(listCursor>=0){closeList(true);return;}
         if(page==8){finishMember(false);return;}
+        if(page==9){saveCard();return;}
         if(page==0){onClose();return;}
         if(page==ADVANCED||page==LAYOUT){bay=0;page(6);return;}
         if(page==4||page==6||page==WORKSHOP){
@@ -1006,7 +1028,7 @@ public abstract class HangarScreen extends Screen {
             case 1 -> 0;
             case PREPARE -> 1;
             case 7,SOLO -> PREPARE;
-            case MEMBERS,9 -> 7;
+            case MEMBERS -> 7;
             case MULTI -> SOLO;
             case 2 -> squad?7:MULTI;
             case 3 -> standbyFrom;
@@ -1036,11 +1058,6 @@ public abstract class HangarScreen extends Screen {
                 hud.text(tr("assembly."+index)+"   "+(int)(u*100)+"%",80,628,15,WHITE);
                 action(80,"Esc",tr("leaveWork"),this::onClose);
             }
-            hud.commit();dirty=false;return;
-        }
-        if(presenting()){
-            if(!playerWalk()&&actor()>0&&frame-walkUntil>=23)
-                hud.briefing(currentPilot().call(actor())+"    /    "+tr("meet."+(actor()+2)));
             hud.commit();dirty=false;return;
         }
         String headline=switch(page){
@@ -1103,7 +1120,7 @@ public abstract class HangarScreen extends Screen {
         }
         if(page==WORKSHOP)paintOrder();
         else if(page==9){
-            card.title(hud,88,424,Math.max(1,(int)Arrays.stream(slots).filter(i->i>=0).count()),pilot);
+            card.title(hud,cardX(),CARD_Y,Math.max(1,(int)Arrays.stream(slots).filter(i->i>=0).count()),pilot);
         }else if(page==8){
             String name=currentPilot().call(personnel);
             hud.text(hud.trim("0"+(personnel+1)+"    AI    "+name,16,225),880,130,16,BLUE);
@@ -1126,6 +1143,11 @@ public abstract class HangarScreen extends Screen {
         }
         hud.commit();dirty=false;
     }
+    // The item is drawn in GuiGraphics, the PNG and lettering in the HUD.
+    // Both passes share the same anchor beyond the last column of the picker.
+    private int cardX(){return listCursor>=0?412:88;}
+    private static final int CARD_Y=424;
+
     private void paintList(){
         int count=listSize(),chosen=chosenRow();
         if(count>ROWS){
@@ -1182,7 +1204,31 @@ public abstract class HangarScreen extends Screen {
         renderMenu(g,mx,my,dt);
         com.kltyton.sortie.voice.RadioHud.overlay(g);
     }
+    private void portraitLine(GuiGraphics g,float dt){
+        int who=actor();
+        boolean lead=playerWalk();
+        if(!lead&&who==0)return;
+        double t=frame+dt-(lead?27:walkUntil+23);
+        if(t<0||t>48)return;
+        String line=lead?tr("meet.lead"):currentPilot().call(who)+"    /    "+tr("meet."+(who+2));
+        if(dialogue==null)dialogue=new FlightOverlay(true,"dynamic/pilot_caption");
+        if(!line.equals(portraitLine)){
+            portraitLine=line;
+            dialogue.begin();
+            dialogue.text(dialogue.trim(line,15,740),80,42,15,WHITE);
+            dialogue.commit();
+        }
+        g.pose().pushPose();
+        g.pose().translate(0,height*558/720f,0);
+        dialogue.dissolve(g,width,height,(float)Math.min(1,Math.min(t/4,(48-t)/7)));
+        g.pose().popPose();
+    }
     private void renderMenu(GuiGraphics g,int mx,int my,float dt){
+        if(presenting()){
+            lastX=mx;lastY=my;
+            portraitLine(g,dt);
+            return;
+        }
         if(page==5){
             // No inventory rebuild, full-screen raster or texture upload while boarding.
             var skip=FlightClient.KEYS[0];
@@ -1243,7 +1289,6 @@ public abstract class HangarScreen extends Screen {
         if(dirty){paint();dirty=false;}
         float time=age+dt;
         if(time<10){wipe(g,time-3.6f);return;}
-        if(presenting()){hud.show(g,width,height,1);return;}
         // Let the hoods start closing before the standby roster comes in.
         // An intentional input can bring up the controls immediately.
         if(apron!=null&&!earlyMenu&&frame<3){
@@ -1256,13 +1301,13 @@ public abstract class HangarScreen extends Screen {
         if(workshopReturn&&frame<21){
             hud.dissolve(g,width,height,(float)Mth.smoothstep(Mth.clamp((frame+dt)/21.,0,1)));
         }else hud.show(g,width,height,Mth.clamp(intro,0,1));
-        if(page==9&&intro>.4)card.item(g,width,height,88,424);
+        if(page==9&&intro>.4)card.item(g,width,height,cardX(),CARD_Y);
     }
     @Override public boolean mouseClicked(double x,double y,int key){
         if(apron!=null&&!earlyMenu&&frame<51&&key==0){earlyMenu=true;return true;}
         if(page==5&&FlightClient.KEYS[0].matchesMouse(key)){onClose();return true;}
         if(watchingAssembly()&&reveal>=0){if(key==0||FlightClient.KEYS[0].matchesMouse(key))skipAssembly();return true;}
-        if(typing){typing=false;dirty=true;if(key!=0)return true;}
+        if(typing){typing=false;dirty=true;if(page==9)persistCard();if(key!=0)return true;}
         if(key==1&&page!=5){back();return true;}
         if(key!=0)return false;
         if(age<38){age=45;return true;}

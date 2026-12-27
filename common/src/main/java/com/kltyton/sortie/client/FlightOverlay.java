@@ -38,9 +38,10 @@ final class FlightOverlay {
     private Graphics2D g;
     private final int referenceHeight;
     FlightOverlay(){this(false);}
-    FlightOverlay(boolean caption){
+    FlightOverlay(boolean caption){this(caption,caption?"dynamic/workshop_title":"dynamic/deck");}
+    FlightOverlay(boolean caption,String path){
         referenceHeight=caption?90:720;
-        id=Platform.id("sortie",caption?"dynamic/workshop_title":"dynamic/deck");
+        id=Platform.id("sortie",path);
         var window=Minecraft.getInstance().getWindow();
         w=Math.max(960,Math.min(2304,window.getWidth())); h=Math.max(540,Math.min(1440,window.getHeight()))*referenceHeight/720;
         pixels=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);

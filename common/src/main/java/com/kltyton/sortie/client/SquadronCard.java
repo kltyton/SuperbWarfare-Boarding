@@ -34,7 +34,7 @@ final class SquadronCard {
         try{
             Files.createDirectories(DIR);
             Files.createDirectories(file.getParent());
-            if(Files.isRegularFile(file))try(var in=Files.newBufferedReader(file)){options.load(in);}
+            SquadronProfile.load(file,options);
         }catch(IOException|IllegalArgumentException e){warn(e);}
         name=clean(options.getProperty("name","ECHO"),28);
         signature=clean(options.getProperty("signature","{pilot}"),32);
@@ -106,13 +106,10 @@ final class SquadronCard {
     boolean failed(){return failed;}
     boolean save(){
         if(failed)return false;
-        options.setProperty("name",name);
-        options.setProperty("theme",theme);
-        options.setProperty("signature",signature);
-        options.setProperty("caption",caption);
-        options.setProperty("badge",marks.get(badge).key);
-        try(var out=Files.newBufferedWriter(file)){options.store(out,"Sortie");return true;}
-        catch(IOException e){warn(e);return false;}
+        try{
+            SquadronProfile.save(file,options,name,signature,caption,theme,marks.get(badge).key);
+            return true;
+        }catch(IOException e){warn(e);return false;}
     }
     void title(FlightOverlay hud,int x,int y,int count,String lead){
         if(png!=null)hud.emblem(png,x,y,132);
@@ -122,7 +119,7 @@ final class SquadronCard {
         while(size>22&&hud.width(name,size)>width)size-=2;
         String by=expand(signature,lead,count),line=expand(caption,lead,count);
         String sub=by.isBlank()?line:line.isBlank()?by:by+"    /    "+line;
-        if(!name.isBlank())hud.text(name,left,y+(sub.isBlank()?94:82),size,0xfff2f6fa);
+        if(!name.isBlank())hud.text(hud.trim(name,size,width),left,y+(sub.isBlank()?94:82),size,0xfff2f6fa);
         int small=17;
         while(small>9&&hud.width(sub,small)>width)--small;
         if(!sub.isBlank())hud.text(hud.trim(sub,small,width),left+3,y+(name.isBlank()?74:110),small,0xe7e3edf5);

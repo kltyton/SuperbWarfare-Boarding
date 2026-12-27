@@ -20,10 +20,13 @@ final class EscortPath {
     private final boolean boat,rotor;
     boolean diverted;
     private int bias,avoid,blocked;
-    private Vec3 previous, filteredVelocity;
+    private final EscortPursuit pursuit=new EscortPursuit();
+    private Vec3 commandedAt,requested;
+    private int retry,constrained;
+    private boolean rallying;
     private float formationPitch=Float.NaN;
     private double cruise,climbRate;
-    private boolean rolling,launched;
+    private boolean rolling,launched,settled;
     private Vec3 threshold;
     EscortPath(Entity v,int bay){
         this.v=v;this.bay=bay;size=VehicleGeometry.profile(v);
@@ -31,8 +34,25 @@ final class EscortPath {
         rotor=kind.equals("HELICOPTER");air=rotor||kind.equals("AIRPLANE");
         boat=kind.equals("BOAT");bias=bay==2?-1:1;
     }
+    void reset(){
+        pursuit.reset();commandedAt=requested=null;
+        threshold=null;launched=diverted=rallying=settled=false;
+        retry=constrained=avoid=blocked=0;
+    }
+    private double radius(Entity lead){
+        var chief=VehicleGeometry.profile(lead);
+        double reach=Math.max(chief.halfWidth()+size.halfWidth()+4,chief.halfLength()+size.halfLength()+4);
+        return Math.max(26,reach*(bay==3?2.25:1.6)+14);
+    }
+    boolean outOfFormation(Entity lead){
+        var gap=lead.position().subtract(v.position());
+        rallying=pursuit.regroup(air?gap.length():gap.horizontalDistance(),radius(lead));
+        return rallying;
+    }
     void stop(){
+        commandedAt=requested=null;
         Vehicles.drive(v,false,false,false,false,false);
+        if(!air&&!boat&&Vehicles.superb(v))Superb.brake(v);
         var motion=v.getDeltaMovement();
         v.setDeltaMovement(0,motion.y,0);
         if(air&&!rotor&&!airborne(v)){
@@ -61,7 +81,7 @@ final class EscortPath {
         return true;
     }
     void station(Vec3 at){
-        formationPitch=Float.NaN;filteredVelocity=null;previous=null;
+        formationPitch=Float.NaN;
         if(air&&!v.onGround()&&v.getY()>at.y-3&&airborne(v)){
             double a=v.level().getGameTime()*.014+bay;
             steer(rotor?at:at.add(25*Math.cos(a),0,25*Math.sin(a)),true,.57,0);
@@ -71,79 +91,102 @@ final class EscortPath {
         return !vehicle.onGround()&&!vehicle.isInWater()&&vehicle.level().noCollision(vehicle,
                 vehicle.getBoundingBox().move(0,-1.6,0).deflate(.03));
     }
-    void follow(Entity lead,Vec3 target,boolean retreat,boolean hunt){
+    void follow(Entity lead,Vec3 target,boolean retreat){
         formationPitch=Float.NaN;
-        if(air&&!rotor&&Departure.towing(lead)){threshold=null;previous=null;stop();return;}
+        if(air&&!rotor&&Departure.towing(lead)){reset();stop();return;}
         if(threshold==null)threshold=lead.position();
         if(air&&!rotor&&!launched){
             // A parked flight should face down the runway until the leader rolls.
-            launched=airborne(lead)||lead.distanceToSqr(threshold)>3*3
+            launched=airborne(lead)||rallying||lead.distanceToSqr(threshold)>3*3
                     ||!Departure.towing(lead)&&lead.getDeltaMovement().horizontalDistanceSqr()>.015;
             if(!launched&&target==null){stop();return;}
         }
+        var speed=pursuit.observe(lead.position(),lead.getDeltaMovement());
         var heading=Vec3.directionFromRotation(0,lead.getYRot());
+        if(speed.horizontalDistanceSqr()>.16&&speed.dot(heading)>.12)
+            heading=speed.multiply(1,0,1).normalize();
         var right=new Vec3(heading.z,0,-heading.x);
         var span=VehicleGeometry.profile(lead);
         boolean flying=air&&(airborne(lead)||airborne(v)||lead.getY()-v.getY()>3.5);
         double side=bay==3?0:bay==1?-1:1;
         double width=(span.halfWidth()+size.halfWidth()+3)*(flying?1.55:1);
         double back=(span.halfLength()+size.halfLength()+4)*(bay==3?2.25:1.1);
-        var speed=previous==null?lead.getDeltaMovement():lead.position().subtract(previous);
-        previous=lead.position();
-        if(speed.lengthSqr()>36){speed=Vec3.ZERO;filteredVelocity=null;}
-        if(flying&&!rotor&&target==null){
-            filteredVelocity=filteredVelocity==null?speed:filteredVelocity.lerp(speed,.24);
-            speed=filteredVelocity;
-        }else filteredVelocity=null;
+        double lift=flying?3+bay*2:0;
+        Vec3 station=lead.position().add(right.scale(width*side)).subtract(heading.scale(back)).add(0,lift,0);
+        double gapToSlot=air?station.distanceTo(v.position()):station.subtract(v.position()).horizontalDistance();
+        boolean jam=pursuit.stuck(v.position(),gapToSlot,Math.max(9,back*.65));
+        // Like a tamed companion, recover only after genuine separation or
+        // failed steering. Never replace the vehicle or bypass fuel checks.
+        if(retry>0)retry--;
+        var separation=lead.position().subtract(v.position());
+        boolean far=(air?separation.length():separation.horizontalDistance())>Math.max(73,radius(lead)+32);
+        if(retry==0&&(jam||far)&&!Departure.towing(lead)){
+            retry=20;
+            if(rejoin(lead,station,heading,right,width,flying))return;
+        }
         if(air&&!rotor&&!flying&&target==null){
             // Do not turn across a parallel runway to reach a station which
             // is still behind us. Join laterally only after rotation.
             double ahead=lead.position().subtract(v.position()).dot(heading);
-            if(ahead<3){stop();return;}
+            if(ahead<3&&!rallying){stop();return;}
             steer(v.position().add(heading.scale(Math.max(6,ahead))),false,
                     Math.max(.23,speed.horizontalDistance()),lead.getYRot());
             return;
         }
-        double lift=flying?3+bay*2:0;
-        Vec3 point=lead.position().add(speed.scale(flying?7:3))
-                .add(right.scale(width*side)).subtract(heading.scale(back)).add(0,lift,0);
+        Vec3 point=station.add(speed.scale(flying?7:3));
+        if(!flying&&!air){
+            if(constrained>0)constrained--;
+            if(blocked>4||!free(station.subtract(v.position()),false))constrained=24;
+            if(constrained>0||rallying){
+                double spacing=(span.halfLength()+size.halfLength()+2.5)*bay;
+                Vec3 road=pursuit.trail(spacing,v.position());
+                if(road!=null&&road.distanceToSqr(lead.position())>Math.pow(span.halfLength()+size.halfLength()+1,2))
+                    point=road;
+                else if(constrained>0)point=lead.position().subtract(heading.scale(spacing));
+            }
+        }
         if(retreat)point=point.subtract(heading.scale(8));
         else if(target!=null){
             double gap=target.subtract(v.position()).horizontalDistance();
             double stand=flying?22:boat?27:23;
             // Close only to firing range. Recomputing a lateral flank offset
             // at point-blank range made wheeled and tracked vehicles circle.
-            if(!flying&&gap>=7&&gap<=stand+6&&lead.distanceToSqr(v)<68*68&&visible(target)){
+            if(!flying&&gap>=7&&gap<=stand+6&&speed.horizontalDistance()<.08&&gapToSlot<6&&visible(target)){
                 stop();diverted=false;return;
             }
-            if((hunt||gap>30)&&gap>stand&&target.distanceToSqr(lead.position())<90*90)
+            if(speed.horizontalDistance()<.13&&gap>stand+6&&target.distanceToSqr(lead.position())<34*34)
                 point=target.subtract(target.subtract(v.position()).multiply(1,0,1).normalize().scale(stand))
                         .add(right.scale(side*Math.min(4,(gap-stand)*.22))).add(0,flying?12:0,0);
             if(flying&&gap<stand)point=v.position().add(Vec3.directionFromRotation(0,v.getYRot()).scale(24)).add(0,7,0);
         }
-        if(flying&&!rotor&&target==null){
+        if(flying&&!rotor&&(target==null||speed.horizontalDistance()>.16)){
             // Aim along the leader's flight path, adding a bounded intercept
             // velocity for our station error. Seeking the marker directly
             // makes a fast jet orbit it every time it overshoots.
             double pace=Math.max(.42,speed.horizontalDistance());
-            Vec3 station=point.subtract(speed.scale(7));
             Vec3 error=station.subtract(v.position());
             if(airborne(lead)&&airborne(v)){
                 // A slow aircraft can sink with its nose level. Match attitude independently of climb rate.
                 formationPitch=Mth.clamp(lead.getXRot()+(float)Mth.clamp(-error.y*.8,-9,9),-78,78);
             }
             double along=error.dot(heading);
-            Vec3 pursuit=heading.scale(Math.max(14,pace*16))
+            Vec3 intercept=heading.scale(Math.max(14,pace*12))
                     .add(right.scale(Mth.clamp(error.dot(right),-30,30)));
-            point=v.position().add(pursuit).add(0,error.y+speed.y*12,0);
-            steer(point,true,Math.max(.42,pace+Mth.clamp(along*.035,-pace*.46,.92)),lead.getYRot());
-        }else steer(point,flying,Math.max(.28,speed.horizontalDistance()+.085),lead.getYRot());
+            point=v.position().add(intercept).add(0,error.y+speed.y*12,0);
+            steer(point,true,Math.max(.42,pace+Mth.clamp(along*.051,-pace*.46,Math.max(1.14,pace*.48))),lead.getYRot());
+        }else steer(point,flying,Math.max(.13,speed.horizontalDistance()),lead.getYRot());
     }
     private void steer(Vec3 point,boolean flying,double pace,float align){
         Vec3 delta=point.subtract(v.position());
         double gap=delta.horizontalDistance();
         diverted=false;
-        if(!flying&&gap<1.7){
+        // A long wheelbase cannot turn inside its own length. Start braking
+        // on arrival and do not circle a parked leader to erase tyre drift.
+        boolean parking=!flying&&pace<=.131;
+        double margin=Math.max(1.8,Math.min(3.1,size.halfLength()*.62));
+        double arrive=parking?margin+(settled?1.65:0):1.7;
+        settled=parking&&gap<arrive;
+        if(!flying&&gap<arrive){
             stop();
             float old=v.getYRot();v.setYRot(Mth.approachDegrees(old,align,.86f));
             if(!free(Vec3.ZERO,false))v.setYRot(old);
@@ -153,11 +196,8 @@ final class EscortPath {
         float yaw=v.getYRot();
         float rudder=Mth.wrapDegrees(bearing-yaw);
         float limit=flying?3.5f:boat?2.35f:4f;
-        double cap=flying?rotor?1.85:4.5:air?.39:boat?.49:.51;
-        double goal=Math.min(cap,Math.min(pace+gap*.011,Math.sqrt(gap*.023)));
-        if(flying&&!rotor)goal=Mth.clamp(pace,.42,cap);
-        else goal*=Mth.clamp(1-Math.abs(rudder)/78,0,1);
-        double desiredRise=flying?Mth.clamp(delta.y*.065,-.55,.72):0;
+        double goal=EscortPursuit.speed(pace,gap,rudder,flying,rotor,boat,air&&!rotor);
+        double desiredRise=flying?Mth.clamp(delta.y*.081,-2.4,2.7):0;
         double rise=flying?Mth.clamp(desiredRise,climbRate-.058,climbRate+.058):0;
         double probe=Math.min(4,Math.max(1.1,cruise*5));
         if(avoid>0)avoid--;
@@ -181,7 +221,7 @@ final class EscortPath {
                 diverted=++blocked==12;
             }
         }else blocked=0;
-        cruise=Mth.clamp(goal,Math.max(0,cruise-.06),cruise+(flying?.055:.013));
+        cruise=Mth.clamp(goal,Math.max(0,cruise-.06),cruise+(flying?.089:boat?.034:.043));
         if(goal==0)cruise=0;
         boolean forward=cruise>.008;
         boolean jet=air&&!rotor&&Vehicles.superb(v);
@@ -196,11 +236,13 @@ final class EscortPath {
         Vec3 velocity=v.getDeltaMovement();
         if(!forward&&!flying){stop();return;}
         Vec3 step=dir.scale(cruise).add(0,flying?rise:0,0);
-        if(!free(step,flying)){stop();return;}
+        compensate(flying);
+        if(!clearMove(step,flying)){stop();return;}
         // Keep native suspension, tyre animation, energy and collision integration.
         // Some upstream chassis only integrate controls for a local human driver.
         Vec3 motion=new Vec3(step.x,flying?step.y:velocity.y,step.z);
         climbRate=rise;
+        commandedAt=v.position();requested=step;
         v.setDeltaMovement(motion);
         if(flying){
             float pitch=(float)-Math.toDegrees(Math.atan2(rise,Math.max(.48,cruise)));
@@ -211,6 +253,86 @@ final class EscortPath {
     }
     private boolean sideClear(float yaw,int sign,double range,boolean flying){
         return free(Vec3.directionFromRotation(0,yaw+sign*44).scale(range),flying);
+    }
+    private boolean clearMove(Vec3 step,boolean flying){
+        int slices=Math.max(1,(int)Math.ceil(step.length()/Math.max(.85,size.halfLength())));
+        for(int i=1;i<=slices;i++)if(!free(step.scale(i/(double)slices),flying))return false;
+        return true;
+    }
+    // Some chassis overwrite the AI driver's movement in their native tick.
+    // Supply only the missing displacement and let collision resolution run.
+    private void compensate(boolean flying){
+        if(requested==null||commandedAt==null)return;
+        Vec3 actual=v.position().subtract(commandedAt);
+        if(requested.lengthSqr()<.0001||actual.lengthSqr()>requested.lengthSqr()*2)return;
+        double fraction=actual.dot(requested)/requested.lengthSqr();
+        if(fraction>=.86)return;
+        var shortfall=requested.scale(1-Mth.clamp(fraction,0,1));
+        if(!flying)shortfall=shortfall.multiply(1,0,1);
+        if(clearMove(shortfall,flying))v.move(MoverType.SELF,shortfall);
+    }
+    private boolean rejoin(Entity lead,Vec3 slot,Vec3 heading,Vec3 right,double width,boolean flying){
+        if(v.isPassenger()||v.getPassengers().stream().anyMatch(p->!(p instanceof WingPilot)))return false;
+        boolean inSky=air&&airborne(lead);
+        if(flying&&!inSky&&airborne(v))return false;
+        float yaw=v.getYRot();
+        v.setYRot(lead.getYRot());
+        for(int i=0;i<9;i++){
+            double shift=i%3==0?0:i%3==1?1:-1;
+            var pos=slot.add(right.scale(shift*width)).subtract(heading.scale((i/3)*(size.halfLength()*2+3)));
+            if(!inSky){
+                pos=surface(pos,lead);
+                if(pos==null)continue;
+            }
+            if(!free(pos.subtract(v.position()),inSky))continue;
+            var box=VehicleGeometry.bounds(v,pos).deflate(.02);
+            var world=v.level();
+            if(world.getBlockCollisions(v,box).iterator().hasNext()||!world.noCollision(v,box)
+                    ||!world.getEntities(v,box.inflate(1),e->e.getRootVehicle()!=v&&e instanceof LivingEntity).isEmpty())continue;
+            if(!inSky&&!supported(pos,heading,right))continue;
+            // moveTo keeps the same passengers, cargo, health and energy.
+            v.moveTo(pos.x,pos.y,pos.z,lead.getYRot(),inSky?lead.getXRot():0);
+            if(air&&!rotor)Departure.gear(v,inSky&&Departure.clearance(v,5));
+            reset();launched=true;
+            var momentum=lead.getDeltaMovement();
+            if(momentum.lengthSqr()>100)momentum=Vec3.ZERO;
+            v.setDeltaMovement(inSky?momentum:momentum.multiply(1,0,1));
+            cruise=momentum.horizontalDistance();climbRate=inSky?momentum.y:0;
+            return true;
+        }
+        v.setYRot(yaw);
+        return false;
+    }
+    private Vec3 surface(Vec3 at,Entity chief){
+        var world=v.level();
+        var block=BlockPos.containing(at);
+        if(!world.hasChunkAt(block))return null;
+        if(boat){
+            if(!chief.isInWater()&&!"BOAT".equals(Vehicles.kind(chief)))return null;
+            return at;
+        }
+        if(airborne(chief))return null;
+        for(int i=0;i<5;i++){
+            var floor=block.offset(0,i%2==0?i/2-1:-(i+1)/2-1,0);
+            var state=world.getBlockState(floor);
+            if(!state.getFluidState().isEmpty())continue;
+            var shape=state.getCollisionShape(world,floor);
+            if(shape.isEmpty())continue;
+            double y=floor.getY()+shape.max(net.minecraft.core.Direction.Axis.Y);
+            if(Math.abs(y-at.y)<=1.15)return new Vec3(at.x,y,at.z);
+        }
+        return null;
+    }
+    private boolean supported(Vec3 at,Vec3 heading,Vec3 right){
+        var level=v.level();
+        for(int i=-1;i<=1;i++)for(int k=-1;k<=1;k++){
+            var pos=at.add(heading.scale(i*size.halfLength()*.72)).add(right.scale(k*size.halfWidth()*.73));
+            BlockPos below=BlockPos.containing(pos.add(0,-.32,0));
+            if(boat){
+                if(!level.getFluidState(below).is(FluidTags.WATER))return false;
+            }else if(!level.getFluidState(below).isEmpty()||level.getBlockState(below).getCollisionShape(level,below).isEmpty())return false;
+        }
+        return true;
     }
     private boolean free(Vec3 step,boolean flying){
         var floor=v.position().add(step);

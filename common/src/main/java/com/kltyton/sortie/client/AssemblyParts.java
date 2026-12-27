@@ -6,6 +6,8 @@ import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.baked.BakerO
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BoneState;
 import com.google.gson.Gson;
+import com.kltyton.sortie.hangar.Vehicles;
+import com.kltyton.sortie.hangar.VehicleGeometry;
 import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -69,9 +71,8 @@ public final class AssemblyParts {
     // the hull mesh. Carry them on their parent assembly in that pass too.
     public static void accessory(PoseStack stack,String bone,Runnable render){
         if(active==null||inverse!=null){render.run();return;}
-        int id=active.attachment.getOrDefault(bone,7);
-        AssemblyLift step=null;
-        for(var stage:active.stages)if(stage.ready()&&(stage.section==id||step==null||id==7))step=stage;
+        AssemblyLift step=active.attachment.get(bone);
+        if(step==null)step=active.trim;
         if(step==null||step.shift()==Vec3.ZERO){render.run();return;}
         var d=active.worldToRender.transformDirection(step.shift().toVector3f());
         stack.pushPose();
@@ -79,20 +80,11 @@ public final class AssemblyParts {
         finally{stack.popPose();}
     }
 
-    // A tagged assembly moves as a unit, including anonymous descendants.
-    private static int role(String n){
-        if(n.contains("glass")||n.contains("hood")||n.contains("canopy")||n.contains("mirror")
-                ||n.contains("light")||n.startsWith("deng")||n.contains("hud"))return 12;
-        if(n.contains("huojiandan")||n.contains("guajia")||n.contains("hanger")||n.contains("missile")||n.contains("rocket")||n.contains("gun")||n.contains("barrel")
-                ||n.contains("weapon")||n.contains("ammo")||n.startsWith("mg"))return 11;
-        if(n.contains("door")||n.contains("cockpit")||n.contains("seat")||n.contains("chair"))return 10;
-        if(n.contains("turret")||n.contains("rotor")||n.contains("paota")||n.contains("radar"))return 9;
-        if(n.contains("tail")||n.contains("rudder")||n.contains("weiyi"))return 8;
-        if(n.contains("flap")||n.contains("wing")||n.contains("zuoyi")||n.contains("youyi")||n.contains("side"))return 6;
-        if(n.contains("wheel")||n.contains("lun")||n.contains("gear")||n.startsWith("w_")
-                ||n.contains("track")||n.contains("lvdai")||n.contains("qqlj")||n.startsWith("boarding_"))return 4;
-        if(n.contains("engine")||n.contains("inlet")||n.contains("fuel")||n.equals("motor"))return 3;
-        return -1;
+    // Detached parts are invisible in the hull pass. Advertise their transforms
+    // for measurement only. The native unit remains the sole owner of its draw.
+    public static boolean collecting(Entity vehicle){return exhibit==vehicle&&active!=null&&!active.routed;}
+    public static void carrier(String name,boolean wheel){
+        if(name!=null)active.detached.put(name,wheel);
     }
 
     /** The baker folds even hundreds of body cubes into a single root chunk. Partition
@@ -102,9 +94,11 @@ public final class AssemblyParts {
         private final BakerOptions options;
         private BakedModelInstance work;
         private AssemblyLift next;
-        private final Map<String,Integer> attachment=new HashMap<>();
-        private final Map<String,Integer> categories=new HashMap<>();
-        private final Map<String,String> owners=new HashMap<>();
+        private final Map<String,AssemblyLift> attachment=new HashMap<>();
+        private final Map<String,Boolean> detached=new HashMap<>();
+        private final Map<String,String> parents=new HashMap<>();
+        private AssemblyLift trim;
+        private AssemblyRecipe line;
         private boolean routed;
         private final Matrix4f worldToRender=new Matrix4f();
         private final List<Piece> pieces=new ArrayList<>();
@@ -114,7 +108,8 @@ public final class AssemblyParts {
             var tree=GSON.toJsonTree(source).getAsJsonObject();
             var bones=tree.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones");
             var names=new HashSet<>(options.animatedBones());
-            var parents=new HashMap<String,String>();
+            line=new AssemblyRecipe(Vehicles.key(exhibit),Vehicles.kind(exhibit));
+            var owners=new HashMap<String,String>();
             var groups=new LinkedHashMap<String,Integer>();
             var bounds=new Bounds();
             for(var bone:source.getGeometryModelNew().getBones()){
@@ -130,23 +125,19 @@ public final class AssemblyParts {
                 var raw=bones.get(i).getAsJsonObject();
                 var bone=source.getGeometryModelNew().getBones()[i];
                 String parent=bone.getName();
-                int tag=-1;
-                String n=parent;
-                for(int level=0;n!=null&&tag<0&&level<count;level++,n=parents.get(n)){
-                    tag=role(n.toLowerCase(Locale.ROOT));
-                    if(!parents.containsKey(n))break;
-                }
+                int tag=line.module(parent,parents);
+                AssemblyMesh.Classifier classifier=(type,origin,size)->bounds.phase(line,parent,-1,0,type,origin,size);
                 var bins=new TreeMap<Integer,JsonArray>();
                 if(raw.has("cubes")){
                     var cubes=raw.remove("cubes").getAsJsonArray();
                     raw.add("cubes",new JsonArray());
                     for(int k=0;k<cubes.size();k++){
                         var cube=bone.getCubes()[k];
-                        int step=bounds.phase(tag,cube.getOrigin(),cube.getSize());
+                        int step=bounds.phase(line,parent,k,cubes.size(),tag,cube.getOrigin(),cube.getSize());
                         bins.computeIfAbsent(step,z->new JsonArray()).add(cubes.get(k));
                     }
                 }
-                var shells=AssemblyMesh.split(raw,tag,bounds::phase);
+                var shells=AssemblyMesh.split(raw,tag,classifier);
                 for(int step:shells.keySet())bins.computeIfAbsent(step,z->new JsonArray());
                 for(var bin:bins.entrySet()){
                     var child=new JsonObject();
@@ -154,8 +145,6 @@ public final class AssemblyParts {
                     names.add(key);
                     groups.put(key,bin.getKey());
                     owners.put(key,parent);
-                    categories.put(key,tag);
-                    attachment.putIfAbsent(parent,bin.getKey());
                     child.addProperty("name",key);
                     child.addProperty("parent",parent);
                     child.addProperty("mirror",bone.isMirror());
@@ -169,18 +158,10 @@ public final class AssemblyParts {
             keep.addAll(groups.keySet());
             var recipe=new BakerOptions(names,keep,options.preservedBonePatterns(),true,false,false);
             work=BakedBedrockModel.bake(GSON.fromJson(tree,BedrockModelPOJO.class),recipe).createInstance();
-            // Sparse exports still assemble all the way to the end, with no long dead intervals.
-            var steps=new ArrayList<>(new TreeSet<>(groups.values()));
-            // Index the intact work mesh once. Each lift follows the same attachment
-            // transform as the triangles it carries, including folded roots.
             var byBone=new HashMap<Integer,Piece>();
-            for(int step:steps){
-                var stage=new AssemblyLift(step,stages.size(),steps.size());
-                stages.add(stage);
-            }
             for(var e:groups.entrySet()){
                 var state=work.getBone(e.getKey());
-                var part=new Piece(state,stages.get(steps.indexOf(e.getValue())),categories.get(e.getKey()),owners.get(e.getKey()));
+                var part=new Piece(state,e.getValue(),owners.get(e.getKey()));
                 pieces.add(part);
                 byBone.put(state.index(),part);
             }
@@ -211,44 +192,60 @@ public final class AssemblyParts {
             for(var part:pieces)part.state.visible=true;
             return work;
         }
-        // A rotated rack can have its exported cubes on the opposite side
-        // of the aeroplane. Route by the assembled pose, in bay axes. Use
-        // the same order for polygons, solid parts and the accessory pass.
+        private void bind(){
+            for(var part:pieces){
+                String name=part.owner;
+                for(int i=0;name!=null&&i<=parents.size();i++,name=parents.get(name)){
+                    Boolean wheel=detached.get(name);
+                    if(wheel==null)continue;
+                    part.carrier=name;
+                    if(wheel)part.module=line.runningGear()?AssemblyRecipe.WHEEL:AssemblyRecipe.GEAR;
+                    break;
+                }
+            }
+        }
+
         private void route(){
-            var size=com.kltyton.sortie.hangar.VehicleGeometry.profile(exhibit);
-            boolean fixed=com.kltyton.sortie.hangar.Vehicles.kind(exhibit).equals("AIRPLANE");
-            var ids=new LinkedHashSet<Integer>();
+            var size=VehicleGeometry.profile(exhibit);
             var base=exhibit.position().subtract(pass.camera());
+            var localYaw=(float)Math.toRadians(exhibit.getYRot());
+            // A wheel can be an empty parent over a rim, tyre, hub and brake.
+            // Measure the complete subtree once, even for the hidden hull bone.
+            var anchors=new HashMap<String,Bounds>();
+            for(var part:pieces)if(part.measured&&part.carrier!=null){
+                var bounds=anchors.computeIfAbsent(part.carrier,k->new Bounds());
+                bounds.point(part.low);bounds.point(part.high);
+            }
+            var carriers=new HashMap<String,Integer>();
+            var lanes=new TreeSet<Integer>();
             for(var part:pieces){
                 if(!part.measured)continue;
-                var pos=new Vec3((part.low.x+part.high.x)*.5,(part.low.y+part.high.y)*.5,
-                        (part.low.z+part.high.z)*.5).subtract(base).yRot((float)Math.toRadians(exhibit.getYRot()));
-                double x=pos.x/Math.max(.4,size.halfWidth()),z=pos.z/Math.max(.6,size.halfLength());
-                int id=part.stage.section,tag=part.category;
-                if(fixed){
-                    if(tag==4)id=Math.abs(x)<.115&&z>.2?1:x<0?3:4;
-                    else if(tag==8||z<-.59)id=2;
-                    else if(Math.abs(x)>.245||tag==11&&Math.abs(x)>.16)id=x<0?5:6;
-                    else if(tag==12||tag==10)id=7;
-                    else if(z>.375)id=1;
-                    else if(z<-.31||tag==3)id=2;
-                    else id=0;
-                }else if(tag==4)id=x<0?3:4;
-                else if(tag==9||tag==10||tag==12)id=7;
-                else if(id==5||id==6)id=x<0?5:6;
-                part.group=id;
-                ids.add(id);
+                var box=anchors.get(part.carrier);
+                var center=box==null?new Vec3((part.low.x+part.high.x)*.5,(part.low.y+part.high.y)*.5,
+                        (part.low.z+part.high.z)*.5):box.center();
+                var pos=center.subtract(base).yRot(localYaw);
+                int lane=line.lane(part.module,pos.x/Math.max(.4,size.halfWidth()),
+                        pos.y/Math.max(.4,size.height()),pos.z/Math.max(.6,size.halfLength()));
+                if(part.carrier!=null){
+                    Integer known=carriers.putIfAbsent(part.carrier,lane);
+                    if(known!=null)lane=known;
+                }
+                part.group=lane;
+                lanes.add(lane);
             }
-            if(ids.isEmpty())return;
-            stages.clear();
-            // Set the landing gear on the floor jig before lowering the
-            // wings over it. A sling must never pass through a finished panel.
-            for(int id:new int[]{0,1,2,3,4,5,6,7})if(ids.contains(id))
-                stages.add(new AssemblyLift(id,stages.size(),ids.size()));
+            if(lanes.isEmpty())return;
+            var byId=new AssemblyLift[8];
+            for(int id:line.order())if(lanes.contains(id)){
+                var stage=new AssemblyLift(id,stages.size(),lanes.size(),line);
+                stages.add(stage);
+                byId[id]=stage;
+            }
+            trim=stages.get(stages.size()-1);
             for(var p:pieces){
-                p.stage=stages.get(0);
-                for(var lift:stages)if(lift.section==p.group){p.stage=lift;break;}
-                if(p.measured)attachment.put(p.owner,p.stage.section);
+                p.stage=p.measured?byId[p.group]:trim;
+                if(!p.measured)continue;
+                attachment.putIfAbsent(p.owner,p.stage);
+                if(p.carrier!=null)attachment.put(p.carrier,p.stage);
             }
         }
         AssemblyLift locate(Matrix4f model,float u){
@@ -256,17 +253,19 @@ public final class AssemblyParts {
             next=null;
             worldToRender.set(model).invert();
             if(!routed){
+                bind();
                 for(var part:pieces)part.measure(work,model);
                 route();
+                if(stages.isEmpty())return null;
                 routed=true;
-            }else for(var part:pieces)if(!part.stage.done(u))part.measure(work,model);
+            }else for(var part:pieces)if(part.stage.measuring(u))part.measure(work,model);
             for(var stage:stages){
                 stage.reset(u);
                 if(stage.active(u))current=stage;
                 else if(next==null&&u<stage.start)next=stage;
             }
-            for(var part:pieces)if(part.measured&&!part.stage.done(u)){
-                part.stage.include(part.low);part.stage.include(part.high);
+            for(var part:pieces)if(part.measured&&part.stage.measuring(u)){
+                part.stage.include(part.low,part.high,part.carrier==null?part.state.name():part.carrier);
             }
             for(var stage:stages)if(stage.ready())stage.contacts();
             for(var part:pieces)if(part.measured&&part.stage.ready())part.probe();
@@ -282,13 +281,14 @@ public final class AssemblyParts {
         final BoneState state;
         AssemblyLift stage;
         int group;
-        final int category;
+        int module;
         final String owner;
+        String carrier;
         final Vector3f low=new Vector3f(),high=new Vector3f(),point=new Vector3f();
         final Matrix4f matrix=new Matrix4f();
         final List<float[]> vertices=new ArrayList<>();
-        Piece(BoneState state,AssemblyLift stage,int category,String owner){
-            this.state=state;this.stage=stage;this.category=category;this.owner=owner;group=stage.section;
+        Piece(BoneState state,int module,String owner){
+            this.state=state;this.module=module;this.owner=owner;
         }
         void collect(float[] positions){vertices.add(positions);}
         boolean measured;
@@ -296,7 +296,7 @@ public final class AssemblyParts {
             measured=false;
             matrix.set(base).mul(model.getGlobalTransform(state.index()));
             if(Math.abs(matrix.determinant3x3())<1e-6)return;
-            for(int i=state.parentIndex();i>=0;){
+            for(int i=state.parentIndex();carrier==null&&i>=0;){
                 var ancestor=model.getBone(i);
                 if(!ancestor.visible)return;
                 i=ancestor.parentIndex();
@@ -342,17 +342,12 @@ public final class AssemblyParts {
         float centered(int i,float[] o,float[] size){
             return (2*o[i]+size[i]-min[i]-max[i])/Math.max(1,max[i]-min[i]);
         }
-        int phase(int tag,float[] origin,float[] size){
-            float x=centered(0,origin,size),y=centered(1,origin,size),z=centered(2,origin,size);
-            // Keep a complete left/right running train, outboard panel, nose,
-            // stern, main frame and glazing. A bare export still splits by space.
-            if(tag==12||tag==10&&Math.abs(x)<.32||tag<0&&y>.74&&Math.abs(x)<.34)return 7;
-            if(tag==4)return x<0?3:4;
-            if(tag==6||Math.abs(x)>.41||tag==11&&Math.abs(x)>.22)return x<0?5:6;
-            if(tag==8||tag==3||z>.39)return 2;
-            if(z<-.37)return 1;
-            if(tag==9||y>.40)return 7;
-            return 0;
+        void point(Vector3f point){point(new float[]{point.x,point.y,point.z});}
+        Vec3 center(){return new Vec3((min[0]+max[0])*.5,(min[1]+max[1])*.5,(min[2]+max[2])*.5);}
+        int phase(AssemblyRecipe line,String bone,int index,int count,int tag,float[] origin,float[] size){
+            int module=line.cut(bone,index,count,tag,centered(0,origin,size),centered(1,origin,size),centered(2,origin,size));
+            // Split anonymous panels before baking. A named door remains a rigid assembly.
+            return tag==AssemblyRecipe.BODY&&module==AssemblyRecipe.SIDE?(origin[0]+size[0]*.5f<0?5:6):module;
         }
     }
 }

@@ -47,6 +47,16 @@ final class AssemblyTransport {
             rails[i]=new Rail(base,stop,direction,yaw,clear);
         }
     }
+    private double supportHeight;
+    double supportHeight(){return supportHeight;}
+    AssemblyLift active(float progress){
+        for(var load:loads)if(load!=null&&load.active(progress))return load;
+        return null;
+    }
+    double fitted(int lane){
+        var step=loads[lane];
+        return step==null?0:step.start+(step.jack?.64:.74)*step.duration;
+    }
     private float previous=-1;
     void sound(float progress){
         float from=previous;previous=progress;
@@ -66,25 +76,45 @@ final class AssemblyTransport {
         var level=Minecraft.getInstance().level;
         java.util.Arrays.fill(loads,null);
         for(var step:stages)loads[step.section]=step;
+        if(!stages.isEmpty()&&stages.get(0).ready())
+            supportHeight=stages.get(0).underside(s)-rails[0].base.y;
         double time=s.clock();
         for(int i=0;i<rails.length;i++){
             var rail=rails[i];
             if(!rail.usable)continue;
             var step=loads[i];
             double travel=step==null?0:step.travel();
-            Vec3 center=rail.at(travel);
+            Vec3 center=step==null?rail.at(travel):step.carrier();
             int light=LevelRenderer.getLightColor(level,BlockPos.containing(center.add(0,1,0)));
-            double distance=rail.base.distanceTo(rail.stop)*travel;
+            double distance=rail.base.distanceTo(center);
             double stride=distance*5.43;
             double moving=Math.min(1,Math.min(travel,1-travel)*13);
             double grip=1;
             double gaze=step==null?0:step.clamp();
             double relax=1-Math.min(1,travel*12+gaze);
             double scan=.5+.5*Math.sin((time+67*i)*.045);
-            CrewRig.paint(s,necks[i],rail.operator(travel),rail.yaw,(float)(Math.sin(time*.044+i*3.1)*(1-moving)*14),
+            CrewRig.paint(s,necks[i],center.subtract(rail.ahead.scale(1.78)),rail.yaw,(float)(Math.sin(time*.044+i*3.1)*(1-moving)*14),
                     (float)(6-25*gaze+relax*scan*9),"push",time+i*7,stride,moving,grip,relax,light);
             cart(s,rail,center,distance,light);
             if(step!=null&&step.ready()&&step.support()>.001){
+                if(step.jack){
+                    wheelJack(s,step,center,light);
+                    continue;
+                }
+                if(step.fixture()){
+                    for(var mount:step.mounts()){
+                        if(!mount.min.isFinite())continue;
+                        Vec3 root=center.add(0,.39,0);
+                        Vec3 toe=center.add(rail.ahead.scale(step.overrun())).add(step.mountOffset(mount));
+                        double rise=step.support();
+                        Vec3 seat=root.lerp(new Vec3(toe.x,center.y+AssemblyLift.DECK+step.under(mount),toe.z),rise);
+                        Vec3 stem=new Vec3(seat.x,root.y,seat.z);
+                        AssemblyCrane.bar(s,root,stem,.085,Blocks.GRAY_CONCRETE,light);
+                        AssemblyCrane.bar(s,stem,seat,.062,Blocks.YELLOW_TERRACOTTA,light);
+                        AssemblyCrane.bar(s,seat.add(0,-.046,0),seat,.16*rise,Blocks.BLACK_CONCRETE,light);
+                    }
+                    continue;
+                }
                 for(int k=0;k<2;k++){
                     // Extend a rail to an actual underside vertex, not an empty
                     // bounding-box corner. The piston stays on the truck as the part rises.
@@ -101,6 +131,40 @@ final class AssemblyTransport {
                     AssemblyCrane.bar(s,tip.add(0,-.064*rise,0),tip,.136*rise,Blocks.BLACK_CONCRETE,light);
                 }
             }
+        }
+    }
+    private static void wheelJack(Scene s,AssemblyLift step,Vec3 center,int light){
+        Vec3 axis=step.axle(),root=center.add(0,.405,0);
+        double grip=step.support();
+        for(var mount:step.mounts()){
+            if(!mount.min.isFinite())continue;
+            Vec3 hub=step.hub(mount);
+            if(step.track()){
+                Vec3 tangent=axis.cross(new Vec3(0,1,0));
+                double span=mount.radius(tangent)*.65;
+                for(int end=-1;end<=1;end+=2){
+                    Vec3 pad=hub.add(tangent.scale(span*end)).add(axis.scale(mount.radius(axis)));
+                    Vec3 outer=pad.add(axis.scale(.34));
+                    AssemblyCrane.bar(s,root,root.lerp(outer,grip),.084,Blocks.GRAY_CONCRETE,light);
+                    AssemblyCrane.bar(s,root.lerp(outer,grip),root.lerp(pad,grip),.135*grip,Blocks.YELLOW_TERRACOTTA,light);
+                }
+            }
+            Vec3 face=hub.add(axis.scale(mount.radius(axis)));
+            Vec3 mast=face.add(axis.scale(.44));
+            Vec3 end=root.lerp(new Vec3(mast.x,root.y,mast.z),grip);
+            Vec3 head=end.lerp(mast,grip);
+            Vec3 chuck=head.lerp(face,grip);
+            AssemblyCrane.bar(s,root,end,.101,Blocks.GRAY_CONCRETE,light);
+            AssemblyCrane.bar(s,end,head,.09,Blocks.YELLOW_TERRACOTTA,light);
+            AssemblyCrane.bar(s,head,chuck,.08,Blocks.IRON_BLOCK,light);
+            AssemblyCrane.bar(s,chuck,chuck.add(axis.scale(.094*grip)),.164*grip,Blocks.BLACK_CONCRETE,light);
+            double torque=step.torque();
+            if(torque<=.001)continue;
+            var up=new Vec3(0,1,0);
+            Vec3 arm=up.scale(Math.sin(step.turns())).add(axis.cross(up).scale(Math.cos(step.turns())));
+            Vec3 pivot=chuck.add(axis.scale(.132));
+            AssemblyCrane.bar(s,pivot.subtract(arm.scale(.135*torque)),pivot.add(arm.scale(.135*torque)),
+                    .049,Blocks.YELLOW_TERRACOTTA,light);
         }
     }
     private static void cart(Scene s,Rail rail,Vec3 pos,double distance,int light){
