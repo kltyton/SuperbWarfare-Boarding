@@ -16,6 +16,15 @@ import java.util.UUID;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
+import com.kltyton.sortie.Platform;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.item.crafting.CraftingInput;
 import com.kltyton.sortie.Sortie;
 import com.kltyton.sortie.Terminal;
 
@@ -147,6 +156,105 @@ public class DepartureChecks {
         h.assertTrue(bag.get(0).getCount()==3&&bag.get(1).getCount()==3,"mutating material preview");
         h.succeed();
     }
+    private static ItemStack craft(ServerPlayer player,Item... pattern){
+        var level=player.level();
+        var grid=CraftingInput.of(3,3,Arrays.stream(pattern).map(ItemStack::new).toList());
+        var recipe=level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING,grid,level).orElseThrow();
+        return recipe.value().assemble(grid,level.registryAccess());
+    }
+
+    @GameTest(template="pad")
+    public static void survivalWorkshop(GameTestHelper h){
+        var w=h.getLevel();
+        var p=player(w,new GameProfile(UUID.randomUUID(),"HangarBuilder"));
+        p.gameMode.changeGameModeForPlayer(GameType.SURVIVAL);
+        h.assertTrue(!p.isCreative()&&p.mayBuild(),"survival permissions");
+        var book=w.getServer().getAdvancements();
+        for(String entry:List.of("redstone/control_center","building/hangar_kit")){
+            h.assertTrue(book.get(Platform.id("sortie","recipes/"+entry))!=null,"missing recipe unlock "+entry);
+        }
+        Item i=Items.IRON_INGOT,r=Items.REDSTONE;
+        ItemStack console=ItemStack.EMPTY;
+        for(Item glass:List.of(Items.GLASS,Items.GLASS_PANE)){
+            console=craft(p,i,glass,i,r,Items.CHEST,r,i,i,i);
+            h.assertTrue(console.is(Sortie.CENTER.get())&&console.getCount()==1,"control center recipe "+glass);
+        }
+        ItemStack kit=ItemStack.EMPTY;
+        for(Item stone:List.of(Items.STONE,Items.STONE_BRICKS)){
+            kit=craft(p,i,i,i,stone,console.getItem(),stone,stone,stone,stone);
+            h.assertTrue(kit.is(Sortie.KIT.get())&&kit.getCount()==1,"kit recipe "+stone);
+        }
+        // The kit validates every block of its footprint, even before confirmation.
+        var origin=h.absolutePos(new BlockPos(3,2,3)).atY(w.getMaxBuildHeight()-33);
+        var plan=new Airfield(origin,Direction.SOUTH,false);
+        for(var pos:plan.plan.keySet())w.getChunkAt(pos);
+        var ground=origin.below();
+        var support=w.getBlockState(ground);
+        var hit=new BlockHitResult(Vec3.atCenterOf(ground).add(0,.5,0),Direction.UP,ground,false);
+        p.moveTo(origin.getX()+.5,origin.getY(),origin.getZ()-2,0,0);
+        w.setBlockAndUpdate(ground,Blocks.STONE.defaultBlockState());
+        try{
+            p.setItemInHand(InteractionHand.MAIN_HAND,console);
+            var use=new UseOnContext(p,InteractionHand.MAIN_HAND,hit);
+            h.assertTrue(console.useOn(use).consumesAction()&&console.isEmpty(),"place and consume console");
+            h.assertTrue(w.getBlockEntity(origin) instanceof Hangar desk&&desk.bays[0]!=null&&desk.outline,"manual desk setup");
+            w.removeBlock(origin,false);
+            p.setItemInHand(InteractionHand.MAIN_HAND,kit);
+            use=new UseOnContext(p,InteractionHand.MAIN_HAND,hit);
+            h.assertTrue(kit.useOn(use).consumesAction()&&kit.getCount()==1&&w.isEmptyBlock(plan.desk),"preview must not consume");
+            h.assertTrue(kit.useOn(use).consumesAction()&&kit.isEmpty(),"confirmed kit must consume once");
+            h.assertTrue(w.getBlockEntity(plan.desk) instanceof Hangar desk&&desk.snapshot(false).contains("build"),"missing build job");
+        }finally{
+            w.removeBlock(plan.desk,false);
+            w.removeBlock(origin,false);
+            w.setBlockAndUpdate(ground,support);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template="pad")
+    public static void doorTracksAndLayout(GameTestHelper h){
+        var base=h.absolutePos(new BlockPos(8,2,8));
+        for(var face:Direction.Plane.HORIZONTAL){
+            var layout=new BayLayout(new BlockPos(-13,-2,14),face,33,17,37);
+            var wire=layout.action(base,908,0);
+            h.assertTrue(BayLayout.validWire(wire)&&BayLayout.decode(wire).equals(layout)&&layout.fits(),"layout encoding "+face);
+            var box=layout.box(base);
+            h.assertTrue(box.getYsize()==17&&box.getXsize()*box.getZsize()==33*37,"layout dimensions");
+            h.assertTrue(layout.berth().route.get(0).equals(layout.offset().relative(face,22)),"exit direction");
+            h.assertTrue(!new BayLayout(BlockPos.ZERO,face,32,11,37).fits(),"even width");
+            h.assertTrue(!new BayLayout(new BlockPos(0,0,63),face,31,15,37).fits(),"invalid bounds");
+            h.assertTrue(!BayLayout.validWire(new Action(base,908,Action.LAYOUT,0,wire.b()|1<<24,wire.c())),"invalid position bits");
+            h.assertTrue(!BayLayout.validWire(new Action(base,908,Action.LAYOUT,0,wire.b(),wire.c()|1<<26)),"invalid dimension bits");
+        }
+        for(int track=0;track<HangarDoors.TRACKS;track++){
+            double prev=HangarDoors.innerEdge(track,0);
+            h.assertTrue(HangarDoors.railDepth(track)-.087>.5,"jamb penetration");
+            if(track>0){
+                h.assertTrue(HangarDoors.railDepth(track)-HangarDoors.railDepth(track-1)>.174,"overlapping mouldings");
+                h.assertTrue(HangarDoors.innerEdge(track-1,0)+HangarDoors.width(track-1)>prev,"unsealed panel");
+            }
+            for(int n=1;n<=560;n++){
+                double t=n/560.;
+                double slide=t*t*(3-2*t);
+                double x=HangarDoors.innerEdge(track,slide);
+                h.assertTrue(HangarDoors.STOP<HangarDoors.railDepth(0)-.080,"jamb stop scrapes first rail");
+                if(track==HangarDoors.TRACKS-1){
+                    h.assertTrue(HangarDoors.returnEdge(0)>HangarDoors.JAMB&&
+                            HangarDoors.tip(track,0)<HangarDoors.JAMB+1,"no contact between return and jamb");
+                }else{
+                    h.assertTrue(HangarDoors.tip(track,slide)<HangarDoors.returnEdge(slide),"return strikes nested leaf");
+                    h.assertTrue(HangarDoors.tip(track,slide)-HangarDoors.SEAL>
+                            HangarDoors.innerEdge(track+1,slide),"wiper misses next panel");
+                }
+                h.assertTrue(x>=prev&&x-prev<.035,"discontinuous panel movement");
+                prev=x;
+            }
+            h.assertTrue(prev>12.50&&prev+HangarDoors.width(track)<16.45,"clear opening and jamb pocket");
+        }
+        h.succeed();
+    }
+
     @GameTest(template="pad")
     public static void dispatchTransaction(GameTestHelper h){
         int[] slots={53,1,-1,0};

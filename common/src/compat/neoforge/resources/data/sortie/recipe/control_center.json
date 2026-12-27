@@ -15,12 +15,18 @@
     "c": {
       "item": "minecraft:chest"
     },
-    "g": {
-      "item": "minecraft:glass_pane"
-    }
+    "g": [
+      {
+        "item": "minecraft:glass"
+      },
+      {
+        "item": "minecraft:glass_pane"
+      }
+    ]
   },
   "result": {
     "id": "sortie:control_center",
     "count": 1
-  }
+  },
+  "category": "redstone"
 }

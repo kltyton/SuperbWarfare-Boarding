@@ -7,11 +7,16 @@
   ],
   "key": {
     "i": {
-      "item": "minecraft:iron_block"
+      "item": "minecraft:iron_ingot"
     },
-    "r": {
-      "item": "minecraft:stone_bricks"
-    },
+    "r": [
+      {
+        "item": "minecraft:stone"
+      },
+      {
+        "item": "minecraft:stone_bricks"
+      }
+    ],
     "c": {
       "item": "sortie:control_center"
     }
@@ -19,5 +24,6 @@
   "result": {
     "item": "sortie:hangar_kit",
     "count": 1
-  }
+  },
+  "category": "building"
 }

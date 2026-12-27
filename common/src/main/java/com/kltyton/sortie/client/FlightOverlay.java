@@ -31,14 +31,18 @@ final class FlightOverlay {
         }
         return new Font("SansSerif",Font.PLAIN,16);
     }
-    private final ResourceLocation id=Platform.id("sortie","dynamic/deck");
+    private final ResourceLocation id;
     private final BufferedImage pixels;
     private final DynamicTexture texture;
     private final int w,h;
     private Graphics2D g;
-    FlightOverlay(){
+    private final int referenceHeight;
+    FlightOverlay(){this(false);}
+    FlightOverlay(boolean caption){
+        referenceHeight=caption?90:720;
+        id=Platform.id("sortie",caption?"dynamic/workshop_title":"dynamic/deck");
         var window=Minecraft.getInstance().getWindow();
-        w=Math.max(960,Math.min(2304,window.getWidth())); h=Math.max(540,Math.min(1440,window.getHeight()));
+        w=Math.max(960,Math.min(2304,window.getWidth())); h=Math.max(540,Math.min(1440,window.getHeight()))*referenceHeight/720;
         pixels=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
         // The deck closes during boarding and reopens for the tow. Keep one
         // manager-owned texture across the transition, including shader passes.
@@ -54,7 +58,7 @@ final class FlightOverlay {
         g=pixels.createGraphics();
         g.setComposite(AlphaComposite.Clear);g.fillRect(0,0,w,h);
         g.setComposite(AlphaComposite.SrcOver);
-        g.scale(w/1280.,h/720.);
+        g.scale(w/1280.,(double)h/referenceHeight);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,RenderingHints.VALUE_FRACTIONALMETRICS_ON);
@@ -94,13 +98,20 @@ final class FlightOverlay {
         if(visible<3)gui.disableScissor();
         RenderSystem.setShaderColor(1,1,1,1);RenderSystem.disableBlend();
     }
+    private int[] shading;
     void vignette(){
+        int[] raster=((DataBufferInt)pixels.getRaster().getDataBuffer()).getData();
+        if(shading!=null){
+            System.arraycopy(shading,0,raster,0,raster.length);
+            return;
+        }
         var clear=new Color(4,13,22,0);
         for(int x:new int[]{0,1280}){
             g.setPaint(new GradientPaint(x,0,new Color(3,13,20,121),x==0?440:840,0,clear));
             g.fillRect(0,0,1280,720);
         }
         g.setPaint(new GradientPaint(0,720,new Color(8,17,26,147),0,515,clear));g.fillRect(0,515,1280,205);
+        shading=raster.clone();
     }
     void rect(int x,int y,int width,int height,int color){
         g.setColor(new Color(color,true));g.fillRect(x,y,width,height);
@@ -171,6 +182,19 @@ final class FlightOverlay {
             image.setPixelRGBA(x,y,argb&0xff00ff00|(argb&255)<<16|(argb>>16)&255);
         }
         texture.upload();texture.setFilter(true,false);
+    }
+    // One stable quad throughout the dissolve. The segmented radio wipe
+    // belongs to the entry menus, never the end of an assembly shot.
+    void dissolve(GuiGraphics gui,int width,int height,float progress){
+        if(progress<=0)return;
+        gui.flush();RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();
+        try{
+            RenderSystem.setShaderColor(1,1,1,Math.min(1,progress));
+            gui.blit(id,0,0,width,Math.round(height*referenceHeight/720f),0f,0f,w,h,w,h);
+            gui.flush();
+        }finally{
+            RenderSystem.setShaderColor(1,1,1,1);RenderSystem.disableBlend();
+        }
     }
     void show(GuiGraphics gui,int width,int height,float progress){
         if(progress<=0)return;

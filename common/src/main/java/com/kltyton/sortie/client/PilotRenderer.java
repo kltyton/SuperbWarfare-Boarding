@@ -13,11 +13,11 @@ import net.minecraft.resources.ResourceLocation;
 public final class PilotRenderer extends MobRenderer<WingPilot,PlayerModel<WingPilot>> {
     private final PlayerModel<WingPilot> wide,slim;
     public PilotRenderer(EntityRendererProvider.Context ctx){
-        super(ctx,new PlayerModel<>(ctx.bakeLayer(ModelLayers.PLAYER),false),0);
+        super(ctx,new CrewBody.Seated(ctx.bakeLayer(ModelLayers.PLAYER),false),0);
         addLayer(new net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer<>(this,
                 new net.minecraft.client.model.HumanoidModel<>(ctx.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                 new net.minecraft.client.model.HumanoidModel<>(ctx.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),ctx.getModelManager()));
-        wide=model;slim=new PlayerModel<>(ctx.bakeLayer(ModelLayers.PLAYER_SLIM),true);
+        wide=model;slim=new CrewBody.Seated(ctx.bakeLayer(ModelLayers.PLAYER_SLIM),true);
     }
     @Override public ResourceLocation getTextureLocation(WingPilot pilot){return texture(pilot.skin(),pilot.slim());}
     static ResourceLocation texture(int skin,boolean slim){

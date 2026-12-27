@@ -30,8 +30,33 @@ final class Blueprint {
     private static void edge(PoseStack stack,MultiBufferSource source,AABB bounds,float r,float g,float b){
         LevelRenderer.renderLineBox(stack,source.getBuffer(RenderType.lines()),bounds,r,g,b,.94f);
     }
+    private static void layout(PoseStack pose,MultiBufferSource.BufferSource source,Vec3 camera,BlockPos base,BayLayout layout){
+        var shell=layout.box(base);
+        pose.pushPose();
+        pose.translate(-camera.x,-camera.y,-camera.z);
+        edge(pose,source,shell,.36f,.79f,1);
+        edge(pose,source,new AABB(shell.minX,shell.minY+.04,shell.minZ,shell.maxX,shell.minY+.08,shell.maxZ),.89f,.96f,1);
+        for(double x:new double[]{shell.minX,shell.maxX})for(double z:new double[]{shell.minZ,shell.maxZ}){
+            edge(pose,source,new AABB(x-.12,shell.minY,z-.12,x+.12,shell.maxY,z+.12),.52f,.91f,1);
+        }
+        var spot=layout.berth();
+        Vec3 from=spot.at(base).add(0,.12,0);
+        Vec3 end=Vec3.atBottomCenterOf(base.offset(spot.route.get(0))).add(0,.12,0);
+        edge(pose,source,AABB.ofSize(from,2.85,.12,2.85),.25f,.93f,.74f);
+        edge(pose,source,new AABB(from,end).inflate(.10,.04,.10),1,.78f,.3f);
+        for(int i=1;i<=5;i++)for(int side:new int[]{-1,1}){
+            var arrow=spot.local(base,side*i*.31,.12,layout.length()/2+4-i*.35);
+            edge(pose,source,AABB.ofSize(arrow,.34,.10,.34),1,.78f,.3f);
+        }
+        source.endBatch(RenderType.lines());
+        pose.popPose();
+    }
     static void draw(PoseStack pose,MultiBufferSource.BufferSource source,Vec3 camera){
-        if(MC.screen instanceof HangarScreen||MC.options.hideGui)return;
+        if(MC.screen instanceof HangarScreen screen){
+            if(screen.layout()!=null)layout(pose,source,camera,screen.base,screen.layout());
+            return;
+        }
+        if(MC.options.hideGui)return;
         var player=MC.player;
         boolean holding=player.getMainHandItem().is(Sortie.KIT.get())||player.getOffhandItem().is(Sortie.KIT.get());
         if(!holding)reset();

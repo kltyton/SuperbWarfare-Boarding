@@ -16,8 +16,8 @@ final class PilotShow {
     private Entity subject;
     private int clock;
     private float oldYaw,yaw;
-    private double stride,advance,motion;
-    void reset(){previous=at=start=goal=null;subject=null;advance=motion=stride=0;}
+    private double stride,advance,motion,arc,oldArc,turning,oldTurning;
+    void reset(){previous=at=start=goal=null;subject=null;advance=motion=stride=arc=oldArc=turning=oldTurning=0;}
     private static double ease(double u){u=Mth.clamp(u,0,1);return u*u*(3-2*u);}
     static Vec3 support(Entity v,Vec3 point){return support(v.level(),point);}
     static Vec3 support(net.minecraft.world.level.Level level,Vec3 point){
@@ -44,8 +44,8 @@ final class PilotShow {
             if(end==null)continue;
             goal=end;start=end;
             for(int k=1;k<=12;k++){
-                Vec3 a=support(v,GroundCrew.at(v,x+Math.signum(x)*.17*k,0,z+.095*k));
-                if(a==null||Math.abs(a.y-end.y)>.2)break;
+                Vec3 a=support(v,GroundCrew.at(v,x+Math.signum(x)*.17*k,0,z-.067*k));
+                if(a==null||Math.abs(a.y-end.y)>.2||VehicleGeometry.bounds(v,v.position()).inflate(.42).contains(a))break;
                 start=a;
             }
         }
@@ -66,18 +66,23 @@ final class PilotShow {
         if(at==null||goal==null)return;
         previous=at;oldYaw=yaw;
         Vec3 to=goal.subtract(at);
-        advance=Math.min(.115,to.length());
+        double speed=.102*ease((clock+2)/7.)*(.33+.67*ease(to.length()/.63));
+        advance=Math.min(speed,to.length());
         if(advance>0){
             Vec3 next=support(v,at.add(to.normalize().scale(advance)));
             if(next!=null&&Math.abs(next.y-at.y)<.32)at=next;else advance=0;
         }
-        motion+=Mth.clamp(advance/.115-motion,-.16,.23);
-        stride+=advance*5.65;
+        motion+=Mth.clamp(advance/.102-motion,-.15,.17);
+        stride+=advance*Math.PI/.575;
         float front=v.getYRot()+(leader?18:(seat-2)*6+(pilot.slim()?3:-2));
         float face=bearing(v.position().subtract(at));
         double turn=ease((clock-(leader?37:57))/22.);
-        float wanted=advance>.055?bearing(to):front+(float)turn*Mth.wrapDegrees(face-front);
-        yaw+=Mth.clamp(Mth.wrapDegrees(wanted-yaw),-13,13);
+        float wanted=advance>.021?bearing(to):front+(float)turn*Mth.wrapDegrees(face-front);
+        yaw+=Mth.clamp(Mth.wrapDegrees(wanted-yaw),-8,8);
+        oldArc=arc;oldTurning=turning;
+        double delta=Math.abs(yaw-oldYaw);
+        arc+=delta;
+        turning+=Mth.clamp(ease(delta/5)-turning,-.19,.23);
     }
     private boolean lastLeader;
     boolean portrait(CameraRig rig,int frame,boolean leader){
@@ -105,6 +110,8 @@ final class PilotShow {
                 :ease((time-22-seat*2)/9)*(1-ease((time-39-seat*2)/11));
         double pitch=-4*turn+Math.sin((time-seat*2)*.21)*gesture*(leader?5:pilot.slim()?4:2);
         int light=LevelRenderer.getLightColor(v.level(),BlockPos.containing(feet.add(0,1,0)));
-        CrewRig.pilot(scene,feet,body,neck,pitch,seat,pilot,time,stride-advance*(1-t)*5.65,motion,gesture,light);
+        double roll=Math.sin(Math.toRadians(Mth.lerp(t,oldArc,arc)*4));
+        double pivot=roll*Math.abs(roll)*Mth.lerp(t,oldTurning,turning)*(1-motion);
+        CrewRig.pilot(scene,feet,body,neck,pitch,seat,pilot,time,stride-advance*(1-t)*Math.PI/.575,motion,gesture,pivot,light);
     }
 }

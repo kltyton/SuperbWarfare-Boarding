@@ -60,6 +60,16 @@ final class CameraRig {
     private Entity tracked,visible;
     private Vec3 fromEye,fromTarget;
     private int travel,length;
+    private boolean fromWorkshop;
+    private double fromLens;
+    void leaveWorkshop(){
+        fromWorkshop=previous==143&&followEye!=null;
+        fromLens=workLens;
+    }
+    double selectionLens(){
+        if(!fromWorkshop||length<=0)return 43;
+        return Mth.lerp(Mth.smoothstep(Math.min(1,travel/(double)length)),fromLens,43);
+    }
     // When the old lens is inside the next hull, keep the old model until
     // the *rendered* camera (including partial ticks) has cleared it.
     Entity display(Entity selected,Vec3 lens){
@@ -220,7 +230,7 @@ final class CameraRig {
     }
     public void tick(Entity v,int page,int time,Vec3 empty,float facing){
         boolean browsing=page==0;
-        if(!browsing){followEye=followTarget=null;followCut=-1;tracked=visible=null;length=0;}
+        if(!browsing){fromWorkshop=false;followEye=followTarget=null;followCut=-1;tracked=visible=null;length=0;}
         if(v==null){
             if(empty==null){restore();return;}
             // A vacant stand is a live shot too. Ease away from the last subject
@@ -326,7 +336,9 @@ final class CameraRig {
         if(browsing){
             // The stage clock never restarts on a cursor change. Retarget the
             // existing rail from the last visible point, including rapid scroll.
-            if(tracked==null&&followEye!=null&&previous==90){
+            if(fromWorkshop&&previous==143){
+                travel=0;length=32;fromEye=followEye;fromTarget=followTarget;visible=v;
+            }else if(tracked==null&&followEye!=null&&previous==90){
                 travel=0;length=16;fromEye=followEye;fromTarget=followTarget;visible=v;
             }else if(followCut!=cut||tracked==null||!tracked.position().equals(v.position())){
                 if(tracked!=null&&!tracked.position().equals(v.position()))previous=-1;
@@ -336,6 +348,7 @@ final class CameraRig {
                 length=gap<.28?0:Mth.clamp((int)Math.round(4+Math.sqrt(gap)*3.25),6,19);
                 travel=0;fromEye=followEye;fromTarget=followTarget;
             }
+            if(fromWorkshop&&previous!=143&&(travel>=length||tracked!=v||followCut!=cut))fromWorkshop=false;
             tracked=v;
             if(travel<length){
                 double u=++travel/(double)length;
@@ -394,76 +407,116 @@ final class CameraRig {
         aim(target,clip(target,eye),112);
     }
     double workLens=45;
-    void assembly(Entity v,float progress,int completed,long now){
+    void assembly(Entity v,float progress,int completed,int duration){
         var p=VehicleGeometry.profile(v);
         double d=Math.max(.8,p.halfLength()),w=Math.max(.6,p.halfWidth()),h=Math.max(1,p.height());
         double height=Math.min(h*.43,d*.33+.48);
         Vec3 target,eye;
         int shot;
         workLens=45;
-        if(completed<0){
-            boolean quick=now<0;
-            // Stay wide for the arrival and joining of whole sections. The
-            // short cycle has three cuts, the printer has time for tool inserts.
-            double timeline=quick?progress*3:now/113.;
-            int sequence=(int)timeline;
-            int part=quick?new int[]{0,2,4}[Math.min(2,sequence)]:sequence%6;
-            double u=timeline-sequence;
-            if(part==0){
-                target=GroundCrew.at(v,0,height*.85,0);
-                eye=GroundCrew.at(v,-Math.max(3.85,w*.91+d*.65)+u*.85,
-                        Math.min(8.8,Math.max(3.42,h*.91+d*.65)),d*.83+1.26+u*.71);
-                workLens=51;
-            }else if(part==1||part==3){
-                int sign=part==1?-1:1;
-                double z=d*(d>3.5?.52:sign<0?.24:-.24);
+        if(completed<0&&progress<.832){
+            // Share the dispatch clock with the floor. The opening take stays
+            // on the same side of the lane from the push through the first fit.
+            double t=Mth.clamp(progress/.226,0,1);
+            if(progress<.226){
+                double feed=Mth.smoothstep(Mth.clamp(progress/.103,0,1));
+                double carry=Mth.smoothstep(Mth.clamp((progress-.138)/.045,0,1));
+                double x=(-10.32+5.68*feed)*(1-carry);
+                target=GroundCrew.at(v,x-.76*(1-carry),1.23+Math.min(h*.32,1.02)+.85*Math.sin(carry*Math.PI),0);
+                eye=GroundCrew.at(v,-11.72+6.22*t,1.95+2.67*t,7.88+.52*t);
+                shot=160;workLens=49;
+            }else if(progress<.425){
+                double u=(progress-.226)/.199;
+                target=GroundCrew.at(v,0,Math.max(1.43,height),1.24-2.37*u);
+                eye=GroundCrew.at(v,10.24-2.75*u,5.37+.26*u,7.52-3.22*u);
+                shot=161;workLens=54;
+            }else if(progress<.532){
+                double u=(progress-.425)/.107;
+                double z=d*(d>3.5?.52:.24);
                 double side=Vehicles.kind(v).equals("AIRPLANE")?Math.max(1.48,Math.min(w*.25,2.14)):w;
-                target=GroundCrew.at(v,sign*(side+.36),1.10,z);
-                eye=GroundCrew.at(v,sign*(side+2.3+u),1.36+.55*u,z+2.62+.43*u);
-                workLens=40;
-            }else if(part==2){
-                target=GroundCrew.at(v,0,Math.max(.78,height*.83),d*.08);
-                eye=GroundCrew.at(v,Math.max(3.2,w+.96+d*.39),.52+.81*u,d*(1-.42*u)+1.57);
-                workLens=51;
-            }else if(part==4){
-                target=GroundCrew.at(v,0,h*.37,d*.13);
-                eye=GroundCrew.at(v,(w+2.3)*(.96-.41*u),h*.53+1.36,d+Math.max(w*1.55,3.1));
-                workLens=49;
+                target=GroundCrew.at(v,-side-.47,1.07,z);
+                eye=GroundCrew.at(v,-side-.38+.85*u,1.51-.31*u,z+3.12+.24*u);
+                workLens=41;shot=162;
             }else{
-                target=GroundCrew.at(v,0,height,d*.12);
-                eye=GroundCrew.at(v,-w-2.17-u,2.38+1.18*u,-d-.67);
-                workLens=49;
+                double u=(progress-.532)/.30;
+                target=GroundCrew.at(v,-1.12+2.6*u,Math.max(1.25,height*.85),2.31);
+                eye=GroundCrew.at(v,6.46-3.75*u,3.78+1.57*u,12.83);
+                workLens=55;shot=163;
             }
-            shot=160+part;
-        }else if(completed<56){
-            double u=completed/56.;
-            target=GroundCrew.at(v,0,h*.29,.38*d);
-            eye=GroundCrew.at(v,0,.26+Math.min(.86,h*.13)*u,-d-Math.max(1.74,d*.39)-u*.76);
-            workLens=49;shot=140;
-        }else if(completed<123){
-            double u=(completed-56)/67.;
+        }else if(completed<14){
+            // Carry the crane rail through delivery, finishing dead astern.
+            double t=completed<0?(progress-1)*duration:completed;
+            double run=Math.min(86,duration*.168);
+            double u=Mth.clamp((t+run)/(run+14),0,1);
+            double drift=.64*u+.36*Mth.smoothstep(u);
+            double side=Math.min(6.2,Math.max(2.28,w*.84));
+            double pull=Math.min(11.72,d+Math.max(3.12,d*.49));
+            double x=side*.96*(1-drift);
+            double y=.34+Math.min(h*.76,3.12)*(1-drift)*(1-drift)+.32*(1-drift);
+            target=GroundCrew.at(v,x*.18,Math.max(.47,h*(.52-.22*drift)),d*(.08-.28*drift));
+            eye=GroundCrew.at(v,x,y,-pull-.72*drift);
+            workLens=48-4*drift;shot=140;
+        }else if(completed<65){
+            // A separate floor dolly. The opening is framed between the
+            // main wheels. Leave the nose wheel and engine intakes ahead.
+            double u=(completed-14)/51.;
+            boolean jet=Vehicles.kind(v).equals("AIRPLANE")&&d>=3.5;
+            double glide=u*.7+Mth.smoothstep(u)*.3;
+            if(jet){
+                double x=Math.min(.53,w*.095);
+                eye=GroundCrew.at(v,x*(.15+.85*glide),.244+.072*glide,-d*(1.17-.96*glide));
+                target=GroundCrew.at(v,x*.55,.97+Math.min(.55,h*.12)*glide,d*.42);
+                workLens=57+6*glide;
+            }else{
+                double side=Math.max(1.03,w*.94);
+                eye=GroundCrew.at(v,-side-.65+.33*glide,.26+.12*glide,-d*(1.25-.65*glide)-.6);
+                target=GroundCrew.at(v,-w*.48,Math.min(1.12,h*.45),d*.08);
+                workLens=53;
+            }
+            shot=144;
+        }else if(completed<105){
+            // Low broadside. Let the sun travel along the leading edge.
+            double u=(completed-65)/40.;
+            double side=Math.min(13.47,Math.max(w+3.24,d*1.46+1.92));
+            // The folded conveyor at lateral 10.32 must stay below the
+            // sightline for the broadside, including the first dolly frame.
+            double sill=Mth.smoothstep(Mth.clamp((side-8.6)/1.68,0,1));
+            eye=GroundCrew.at(v,-side,.54+.76*sill+u*.23,d*(-.23+u*.58));
+            target=GroundCrew.at(v,0,Math.max(.55,h*.43),d*(.04+u*.09));
+            workLens=48;shot=145;
+        }else if(completed<146){
+            double u=(completed-105)/41.;
             // Look over the returning trolley as the two crews clear the wings.
             double elevation=Math.max(2.38,h*.64);
             target=GroundCrew.at(v,0,height*.91,d*(.16+.17*u));
             eye=GroundCrew.at(v,-w-Math.max(2.57,d*.60),elevation+.38*u,d*(.14+.67*u)+1.52);
             workLens=42;shot=141;
-        }else if(completed<186){
-            double u=(completed-123)/63.;
-            target=GroundCrew.at(v,0,height,d*(-.14+u*.76));
-            eye=GroundCrew.at(v,-Math.max(w+.74,3.1),.53+height*.57,d*(-.13+u*.79));
-            workLens=33;shot=142;
+        }else if(completed<195){
+            double u=(completed-146)/49.;
+            // The wing used to fill this shot when viewed from below.
+            target=GroundCrew.at(v,0,Math.min(h*.68,height+.42),d*(.36+u*.29));
+            eye=GroundCrew.at(v,-Math.min(7.25,Math.max(w*.78+1.35,3.18)),
+                    Math.max(2.26,h*.92+.45)-.54*u,d*(.45+u*.54)+1.41);
+            workLens=36;shot=142;
         }else{
-            double u=Mth.clamp((completed-186)/121.,0,1);
-            double ease=1-Math.pow(1-u,2.4);
-            target=GroundCrew.at(v,0,height*(.94+.055*ease),d*(.63-.58*ease));
-            double reach=Math.max(3.15,Math.max(d*.93,w*1.30));
-            eye=GroundCrew.at(v,-Math.max(1.05,w*.36)-reach*.62*ease,.42+h*(.04+.13*ease),
-                    d+reach*(.30+.83*ease));
-            workLens=39+5*ease;
+            double u=Mth.clamp((completed-195)/126.,0,1);
+            double ease=1-Math.pow(1-u,1.72);
+            double width=Math.max(1.45,w);
+            target=GroundCrew.at(v,0,Math.max(.62,h*.448),d*(.62-.55*ease));
+            double reach=Math.max(3.65,Math.max(d*.96,width*1.39));
+            double side=Math.min(3.25,Math.max(1.35,w*.36));
+            // No actor culling. Stay inside the clear aisle, then rise above
+            // head height before passing the return stalls at z=12.
+            double z=Math.min(16.24,d+reach*(.34+.84*ease));
+            double rise=Mth.smoothstep(Mth.clamp((z-8.6)/4.8,0,1));
+            eye=GroundCrew.at(v,-side-(4.32-side)*ease,.57+h*(.077+.124*ease)+1.87*rise,z);
+            workLens=Math.max(39+5*ease,Math.toDegrees(2*Math.atan((width+.62)/(Math.max(2.8,z)*1.71))));
             shot=143;
         }
         workLens=Math.toDegrees(2*Math.atan(Math.tan(Math.toRadians(workLens*.5))*Math.max(1,1.72/aspect())));
-        aim(target,clip(target,eye),shot);
+        var placed=clip(target,eye);
+        if(shot==143){followEye=placed;followTarget=target;}
+        aim(target,placed,shot);
     }
     void portrait(Vec3 feet,float yaw,double t,boolean leader){
         followEye=followTarget=null;followCut=-1;tracked=visible=null;length=0;
@@ -471,6 +524,12 @@ final class CameraRig {
         Vec3 eye=target.add(new Vec3((leader?-1.44:-.54)+t*(leader?3.85:.84),.11+.05*t,
                 (leader?4.68:2.61)-.23*t).yRot((float)Math.toRadians(-yaw)));
         aim(target,clip(target,eye),leader?110:111);
+    }
+    void plan(AABB bounds){
+        Vec3 target=bounds.getCenter().add(0,-bounds.getYsize()*.19,0);
+        double radius=Math.max(bounds.getXsize(),bounds.getZsize());
+        Vec3 desired=target.add(radius*.80,bounds.getYsize()+radius*.57,radius*.92);
+        aim(target,clip(target,desired),423);
     }
     private void aim(Vec3 target,Vec3 pos,int shot){
         Vec3 look=target.subtract(pos);

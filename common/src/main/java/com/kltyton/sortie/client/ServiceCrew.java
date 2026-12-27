@@ -42,6 +42,7 @@ public final class ServiceCrew {
         final int length;
         int cue=-1;
         Vec3 pier,outward;
+        final CrewGaze neck=new CrewGaze();
         boolean surveyed;
         // Find the top of a real quay or slab, including player-built docks.
         // Never treat water, a lily pad, or the bottom of the basin as a floor.
@@ -110,7 +111,7 @@ public final class ServiceCrew {
                 Vec3 toward=v.position().subtract(pier);
                 float heading=(float)Math.toDegrees(Math.atan2(-toward.x,toward.z));
                 int light=LevelRenderer.getLightColor(mc.level,BlockPos.containing(pier.add(0,1,0)));
-                CrewRig.paint(s,pier,heading,0,3,"marshall",age,0,0,1,0,light);
+                CrewRig.paint(s,neck,pier,heading,0,3,"marshall",age,0,0,1,0,light);
                 return;
             }
             Vec3 side=new Vec3(1,0,0).yRot(-n.getFloat("yaw")*Mth.DEG_TO_RAD);
@@ -156,8 +157,16 @@ public final class ServiceCrew {
             double salute=smooth((age-length*.65)/8)*(1-smooth((age-length+10)/8))+smooth((age-length-13)/6);
             float face=(float)Math.toDegrees(Math.atan2(along.x,-along.z));
             if(!ladder)face=yaw+180;
-            CrewRig.paint(s,tech,face,(float)(-18*salute),ladder?-9:0,salute>.01?"salute":ladder?"rail":"clipboard",
-                    age,retreat*10,moving*.76,salute>.01?salute:1,0,light);
+            double climb=smooth((age-length*.17)/Math.max(12,length*.54));
+            double signal=salute*(1-smooth((age-length+6)/8))+
+                    smooth((age-length-16)/6)*(1-smooth((age-length-23)/5));
+            if(ladder){
+                CrewRig.paint(s,neck,tech,face,(float)(-14*signal),(float)(4-28*(exit?1-climb:climb)+16*retreat),
+                        "rail",age,retreat*11.25,moving*.82,1,signal,light);
+            }else{
+                CrewRig.paint(s,neck,tech,face,(float)(-10+14*climb),(float)(4+7*(1-climb)),
+                        "direct",age,retreat*11.25,moving*.82,1,signal,light);
+            }
         }
     }
     static void receive(CompoundTag n){active.put(n.getUUID("service"),new Job(n));}

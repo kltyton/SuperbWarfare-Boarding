@@ -31,24 +31,52 @@ public abstract class HangarScreen extends Screen {
     private Workshop.Display run;
     private Entity workpiece;
     private int reveal=-1, lastRefresh=-100;
-    boolean workshopOpen(){return page==WORKSHOP;}
+    private FlightOverlay workshopTitle;
+    private boolean workshopReturn,skipRequested;
+    boolean workshopOpen(){return page==WORKSHOP||onWorkshopFloor();}
+    private boolean onWorkshopFloor(){
+        return workshopReturn&&page==0&&finishedSlot>=0&&cursor<stock.size()&&stock.get(cursor)==finishedSlot;
+    }
     boolean watchingAssembly(){return run!=null&&workpiece!=null;}
+    // The block update can retire the job one frame earlier than the screen
+    // tick. Own the finished vehicle for the whole reveal, even on that frame.
+    boolean showingProduct(){return watchingAssembly()&&run.delivered();}
     private void follow(CompoundTag n){
         var job=Workshop.Display.from(n);
         if(job==null){run=null;workpiece=null;return;}
         if(run==null&&job.delivered())return;
         if(run==null||run.id()!=job.id()){
             workpiece=Vehicles.create(Minecraft.getInstance().level,job.vehicle(),base,job.station());
-            reveal=-1;
+            reveal=-1;workshopTitle=null;workshopReturn=false;skipRequested=false;
             hits.clear();typing=false;listCursor=-1;apron=null;
             GroundCrew.stopIntro();
         }
         run=job;
     }
+    private void skipAssembly(){
+        // The delivery update precedes the inventory snapshot. Keep the
+        // real workpiece on screen until its slot can be selected.
+        if(finishedSlot>=0&&!state.contains("item"+finishedSlot)){
+            if(!skipRequested){
+                skipRequested=true;lastRefresh=age;
+                Network.send(new Action(base,state.getLong("rev"),Action.REFRESH,0,0,0));
+            }
+            return;
+        }
+        finishAssembly();
+    }
     private void finishAssembly(){
-        run=null;workpiece=null;reveal=-1;
-        page(0);
-        if(state.contains("item"+finishedSlot)){
+        skipRequested=false;
+        rig.leaveWorkshop();
+        run=null;workpiece=null;reveal=-1;workshopTitle=null;
+        prepareSelection();
+        frame=0;
+    }
+    // Prepare the next page while the last shot is still playing. Input
+    // remains owned by the movie until the final frame or an explicit skip.
+    private void prepareSelection(){
+        if(!workshopReturn){page(0);workshopReturn=true;}
+        if(finishedSlot>=0&&state.contains("item"+finishedSlot)){
             pick(stock.indexOf(finishedSlot));
             scroll=Math.max(0,cursor-ROWS+1);
         }
@@ -58,22 +86,27 @@ public abstract class HangarScreen extends Screen {
         var visible=h.assembly();
         long now=minecraft.level.getGameTime();
         if(visible!=null&&visible.id()==run.id()&&visible.delivered())run=visible;
-        if(h.revision>state.getLong("rev")&&age-lastRefresh>12){
+        if(h.revision>state.getLong("rev")&&age-lastRefresh>12&&(!run.delivered()||now-run.finish()>88)){
             lastRefresh=age;
             Network.send(new Action(base,state.getLong("rev"),Action.REFRESH,0,0,0));
         }
-        int prev=reveal;
         reveal=run.delivered()?(int)Math.max(0,now-run.finish()):-1;
-        if(reveal>=Workshop.REVEAL_TICKS){finishAssembly();return;}
-        if(prev<0&&reveal>=0||prev<240&&reveal>=240||reveal<0&&age%10==0)dirty=true;
-        long duration=run.duration()==Workshop.QUICK_TICKS?-1:Math.max(0,now-run.finish()+run.duration());
-        rig.assembly(workpiece,run.progress(now,0),reveal,duration);
+        if(reveal>=Workshop.REVEAL_TICKS){
+            finishAssembly();return;
+        }
+        if(reveal<0&&age%10==0)dirty=true;
+        rig.assembly(workpiece,run.progress(now,0),reveal,run.duration());
     }
     private int[] slots;
     private int page,age,frame,bay,cursor,scroll,prior;
     private static final int ROWS=14;
     private int focus,priorFocus,priorSlot,priorScroll,priorBay,lastX=-1,lastY=-1;
-    private static final int PREPARE=10, SOLO=11, MULTI=12, MEMBERS=13, WORKSHOP=14;
+    private static final int PREPARE=10, SOLO=11, MULTI=12, MEMBERS=13, WORKSHOP=14, LAYOUT=15, ADVANCED=16;
+    private BayLayout layout;
+    private Entity layoutVehicle;
+    private int layoutSlot;
+    BayLayout layout(){return page==LAYOUT?layout:null;}
+    private boolean editingSite(){return page==6||page==LAYOUT||page==ADVANCED;}
     private final CrewAssignment[] pilots={CrewAssignment.NONE,CrewAssignment.NONE,CrewAssignment.NONE,CrewAssignment.NONE};
     private final PilotShow cast=new PilotShow();
     private boolean squad,sending;
@@ -111,6 +144,10 @@ public abstract class HangarScreen extends Screen {
     private String menu(String key){return label("menu."+key);}
     public void update(CompoundTag n){
         var mc=Minecraft.getInstance();
+        boolean applied=page==LAYOUT&&sending&&layout!=null&&n.contains("cornerA")
+                &&n.getLong("cornerA")==layout.first().asLong()&&n.getLong("cornerB")==layout.last().asLong()
+                &&n.contains("bay0")&&Berth.read(n.getCompound("bay0")).facing==layout.facing();
+        boolean keepProduct=n.getBoolean("refreshOnly")&&onWorkshopFloor();
         dirty=true;sending=false;
         if(state==null){
             slots=n.getIntArray("slots").clone();
@@ -124,11 +161,20 @@ public abstract class HangarScreen extends Screen {
         }
         if(n.contains("printingSlot"))finishedSlot=n.getInt("printingSlot");
         follow(n);
+        if(state==null||!state.getCompound("bay0").equals(n.getCompound("bay0")))Arrays.fill(instances,null);
+        else for(int i=0;i<instances.length;i++){
+            if(instances[i]!=null&&!state.getCompound("item"+i).equals(n.getCompound("item"+i)))instances[i]=null;
+        }
         clickSlot=-2;state=n;
-        Arrays.fill(instances,null);
         for(int i=0;i<4;i++)bays[i]=n.contains("bay"+i)?Berth.read(n.getCompound("bay"+i)):null;
         var data=NonNullList.withSize(1,ItemStack.EMPTY);Platform.load(n,data,mc.level);music.station(n.getString("track"),data.get(0));
         refresh();
+        if(n.getBoolean("refreshOnly")&&skipRequested&&(run==null||run.delivered())){
+            finishAssembly();return;
+        }
+        if(keepProduct&&workshopReturn)prepareSelection();
+        if(applied){page(6);notice("layoutSaved");}
+        else if(page==LAYOUT)updateLayoutVehicle();
         if(page==3&&apron==null)stage();
     }
     private boolean used(int index,int except){
@@ -181,6 +227,7 @@ public abstract class HangarScreen extends Screen {
         }
     }
     private void page(int next){
+        workshopReturn=false;
         GroundCrew.stopIntro();cast.reset();
         boolean keepRail=preparing(page)&&preparing(next);
         clickSlot=-2;library=Library.MUSIC;dirty=true;page=next;
@@ -188,7 +235,8 @@ public abstract class HangarScreen extends Screen {
         earlyMenu=false;
         focus=page==4?1:0;listCursor=-1;hover=-1;hits.clear();typing=false;
         apron=null;walkUntil=unlockAt=0;
-        if(page!=2&&page!=4&&page!=6&&page!=WORKSHOP)bay=0;
+        if(page!=LAYOUT){layout=null;layoutVehicle=null;}
+        if(page!=2&&page!=4&&!editingSite()&&page!=WORKSHOP)bay=0;
         refresh();
         if(page==3)stage();
     }
@@ -226,13 +274,26 @@ public abstract class HangarScreen extends Screen {
         page=5;age=45;frame=0;apron=null;hits.clear();sending=false;
     }
     public void drawScene(Scene scene){
-        if(page==5||watchingAssembly())return;
+        if(page==5)return;
+        if(watchingAssembly()){
+            if(showingProduct()){
+                var model=onWorkshopFloor()&&preview!=null?preview:workpiece;
+                scene.parked(model,WORKSHOP,frame,true);
+            }
+            return;
+        }
+        if(page==LAYOUT){
+            if(layoutVehicle!=null)scene.parked(layoutVehicle,WORKSHOP,frame,true);
+            return;
+        }
         if(apron!=null){scene.flightLine(apron);return;}
         var v=shown();
         if(page==0||page==2&&!presenting())v=rig.display(v,scene.camera());
         if(v==null)return;
         if(page==3)return;
-        scene.parked(v,page,frame,true);
+        // Keep the same people at their returned stations. A second team
+        // and two benches must not materialise as the selector fades in.
+        scene.parked(v,onWorkshopFloor()?WORKSHOP:page,frame,true);
         if(page==2||page==8)cast.draw(scene,v,playerWalk(),frame,actor(),currentPilot());
     }
     @Override public final boolean isPauseScreen(){return false;}
@@ -243,7 +304,7 @@ public abstract class HangarScreen extends Screen {
         }
         age++;frame++;
         if(watchingAssembly()&&minecraft.level.getBlockEntity(base) instanceof Hangar terminal){
-            watch(terminal);return;
+            watch(terminal);if(watchingAssembly())return;
         }
         if(folderOpened&&minecraft.isWindowActive()&&age%20==0){
             if(listCursor>=0)closeList(true);
@@ -254,6 +315,7 @@ public abstract class HangarScreen extends Screen {
         if(age==alertUntil||(page==4||page==WORKSHOP)&&age%20==0)dirty=true;
         if(page==5&&(frame>600||frame>45&&!minecraft.player.isPassenger())){onClose();return;}
         if(sending&&age-submittedAt>160)notice("stale");
+        if(page==LAYOUT){rig.plan(layout.box(base));return;}
         var v=shown();
         int actor=actor();
         int elapsed=frame-walkUntil;
@@ -281,7 +343,7 @@ public abstract class HangarScreen extends Screen {
         boolean inside(double a,double b){return a>=x&&a<x+w&&b>=y&&b<y+h;}
     }
     public boolean ownsCamera(net.minecraft.world.entity.Entity e){return rig.owns(e);}
-    public double lens(){return watchingAssembly()?rig.workLens:apron!=null?rig.standbyLens():page==5?48:page==1?41:presenting()||page==8&&frame<82?39:page==3?43:page==7?40:43;}
+    public double lens(){return page==LAYOUT?71:watchingAssembly()?rig.workLens:apron!=null?rig.standbyLens():page==5?48:page==1?41:presenting()||page==8&&frame<82?39:page==3?43:page==7?40:page==0?rig.selectionLens():43;}
     public void notice(String key){
         if(page==5)return;
         alert=tr(key);alertUntil=age+65;dirty=true;sending=false;
@@ -432,6 +494,101 @@ public abstract class HangarScreen extends Screen {
     }
     private static Choice setting(int y,String text,String hint,java.util.function.IntConsumer change){
         return new Choice(y,text,hint,change,true);
+    }
+    private void startLayout(){
+        bay=0;
+        var h=(Hangar)minecraft.level.getBlockEntity(base);
+        if(h==null)return;
+        var spot=bays[0];
+        Direction face=spot==null?h.getBlockState().getValue(TerminalBlock.FACE).getOpposite():spot.facing;
+        BlockPos offset=spot==null?BlockPos.ZERO.relative(face,6):spot.offset;
+        var box=h.area();
+        boolean z=face.getAxis()==Direction.Axis.Z;
+        int w=Mth.clamp((int)(z?box.getXsize():box.getZsize())|1,3,49);
+        int length=Mth.clamp((int)(z?box.getZsize():box.getXsize())|1,3,55);
+        int height=Mth.clamp((int)box.getYsize(),3,28);
+        if(!state.contains("cornerA")&&!h.doors.installed()&&offset.equals(BlockPos.ZERO.relative(face,6)))
+            offset=BlockPos.ZERO.relative(face,16);
+        layout=new BayLayout(offset,face,w,height,length);
+        layoutSlot=priorSlot;
+        page(LAYOUT);
+        updateLayoutVehicle();
+    }
+    private void updateLayoutVehicle(){
+        layoutVehicle=layoutSlot<0||!state.contains("item"+layoutSlot)?null:
+                Vehicles.create(minecraft.level,state.getCompound("item"+layoutSlot),base,layout.berth());
+    }
+    private void resize(int axis,int step){
+        var p=layout.offset();
+        var face=layout.facing();
+        int w=layout.width(),height=layout.height(),length=layout.length();
+        switch(axis){
+            case 0 -> w=Mth.clamp(w+step*2,3,49);
+            case 1 -> height=Mth.clamp(height+step,3,28);
+            case 2 -> length=Mth.clamp(length+step*2,3,55);
+            case 3 -> p=p.offset(step,0,0);
+            case 4 -> p=p.offset(0,step,0);
+            case 5 -> p=p.offset(0,0,step);
+            case 6 -> face=step>0?face.getClockWise():face.getCounterClockWise();
+        }
+        var edit=new BayLayout(p,face,w,height,length);
+        if(!edit.fits()){notice("outside");return;}
+        layout=edit;
+        if(axis>=3)updateLayoutVehicle();
+    }
+    private void planView(){
+        var box=layout.box(base);
+        var face=layout.facing();
+        int dx=face.getStepX(),dz=face.getStepZ();
+        int mx=1068,my=234;
+        double scale=Math.min(6,216/Math.max(2*Math.abs(layout.offset().getX())+1,
+                Math.max(2*Math.abs(layout.offset().getZ())+1,Math.max(box.getXsize(),box.getZsize())+10)));
+        int rx=(int)Math.round(box.getXsize()*scale/2),rz=(int)Math.round(box.getZsize()*scale/2);
+        int left=mx-rx,top=my-rz;
+        hud.rect(936,94,264,286,0xa00c1b26);
+        hud.rect(left,top,2*rx,2*rz,0x362b93b6);
+        for(int s=-1;s<=1;s+=2){
+            hud.rect(left,my+s*rz,2*rx,1,BLUE);
+            hud.rect(mx+s*rx,top,1,2*rz,BLUE);
+        }
+        if(layoutVehicle!=null){
+            var p=VehicleGeometry.profile(layoutVehicle);
+            int w=(int)Math.ceil(scale*(dx==0?p.halfWidth():p.halfLength()));
+            int d=(int)Math.ceil(scale*(dz==0?p.halfWidth():p.halfLength()));
+            hud.rect(mx-w,my-d,w*2,d*2,(w>rx||d>rz)?0xb3f39b76:0x918ce6cd);
+        }
+        hud.text("N",mx-4,111,13,WHITE);
+        int tip=(int)Math.round((layout.length()*.5+3)*scale);
+        int line=0xffffd180;
+        for(int n=0;n<tip;n+=6)hud.rect(mx+n*dx-1,my+n*dz-1,2+2*Math.abs(dx),2+2*Math.abs(dz),line);
+        for(int n=0;n<6;n++)for(int side=-1;side<=1;side+=2)
+            hud.rect(mx+(tip-n)*dx+n*side*dz,my+(tip-n)*dz+n*side*dx,2,2,line);
+        hud.rect(mx-3,my-3,7,7,WHITE);
+        int cx=mx-(int)Math.round(layout.offset().getX()*scale),cz=my-(int)Math.round(layout.offset().getZ()*scale);
+        hud.rect(cx-4,cz-4,9,9,BLUE);hud.rect(cx-2,cz-2,5,5,INK);
+        String size=layout.width()+" × "+layout.height()+" × "+layout.length();
+        hud.text(size,mx-hud.width(size,15)/2,369,15,WHITE);
+    }
+    private List<Choice> layoutRows(){
+        var p=layout.offset();
+        String vehicle=layoutVehicle==null?menu("none"):title(layoutSlot);
+        return List.of(
+            setting(100,label("layoutVehicle",vehicle),"layoutVehicle",step->{
+                layoutSlot=stock.get(Math.floorMod(stock.indexOf(layoutSlot)+step,stock.size()));
+                updateLayoutVehicle();
+            }),
+            setting(128,label("layoutFacing",label("cardinal."+layout.facing().getName())),"layoutFacing",step->resize(6,step)),
+            setting(168,label("layoutWidth",layout.width()),"size",step->resize(0,step)),
+            setting(196,label("layoutHeight",layout.height()),"size",step->resize(1,step)),
+            setting(224,label("layoutLength",layout.length()),"size",step->resize(2,step)),
+            setting(264,label("layoutOffset","X",p.getX()),"offset",step->resize(3,step)),
+            setting(292,label("layoutOffset","Y",p.getY()),"offset",step->resize(4,step)),
+            setting(320,label("layoutOffset","Z",p.getZ()),"offset",step->resize(5,step)),
+            option(360,menu("applyLayout"),"applyLayout",()->{
+                if(!layout.fits()){notice("outside");return;}
+                submittedAt=age;sending=true;
+                Network.send(layout.action(base,state.getLong("rev"),0));
+            }));
     }
     private void editBay(int op){
         send(op,0,0);
@@ -661,16 +818,20 @@ public abstract class HangarScreen extends Screen {
                 setting(200,label("crewVoice",label("vo."+GroundCrew.preference())),"voice",music::cycleVoice),
                 setting(232,menu(music.localized?"localized":"mixed"),"language",d->music.toggleLabels()));
             case 6 -> List.of(
+                option(100,menu("layout"),"layout",this::startLayout),
+                option(128,label("area"),"area",()->editBay(Action.AREA)),
+                option(156,label("pick"),"pick",()->editBay(Action.PICK)),
+                setting(184,label(state.getBoolean("outline")?"boundsOn":"boundsOff"),"bounds",d->send(Action.OUTLINE,0,0)),
+                option(212,menu("advanced"),"advanced",()->page(ADVANCED)));
+            case LAYOUT -> layoutRows();
+            case ADVANCED -> List.of(
                 setting(100,label("bay",bay+1),"bay",this::changeBay),
                 option(128,label("edit."+Action.MARK),"mark",()->editBay(Action.MARK)),
                 option(156,label("edit."+Action.ROUTE),"route",()->editBay(Action.ROUTE)),
                 option(184,label("edit."+Action.CLEAR),"clear",()->editBay(Action.CLEAR)),
                 setting(212,label("access."+state.getInt("access")),"access",d->send(Action.ACCESS,0,d)),
-                setting(240,label(state.getBoolean("outline")?"boundsOn":"boundsOff"),"bounds",d->send(Action.OUTLINE,0,0)),
-                option(268,label("area"),"area",()->editBay(Action.AREA)),
-                option(296,label("pick"),"pick",()->editBay(Action.PICK)),
-                setting(324,label(state.getBoolean("manual")?"intakeManual":"intakeAuto"),"intake",d->send(Action.INTAKE,0,0)),
-                option(352,label("resetArea"),"resetArea",()->send(Action.RESET_AREA,0,0)));
+                setting(240,label(state.getBoolean("manual")?"intakeManual":"intakeAuto"),"intake",d->send(Action.INTAKE,0,0)),
+                option(268,label("resetArea"),"resetArea",()->send(Action.RESET_AREA,0,0)));
             default -> List.of();
         };
     }
@@ -822,6 +983,7 @@ public abstract class HangarScreen extends Screen {
         if(listCursor>=0){closeList(true);return;}
         if(page==8){finishMember(false);return;}
         if(page==0){onClose();return;}
+        if(page==ADVANCED||page==LAYOUT){bay=0;page(6);return;}
         if(page==4||page==6||page==WORKSHOP){
             bay=priorBay;
             page(prior);focus=priorFocus;
@@ -846,19 +1008,20 @@ public abstract class HangarScreen extends Screen {
     }
     private boolean damaged(){return preview!=null&&preview.getTags().contains("sortie.damaged");}
     private void repair(){if(damaged())send(Action.REPAIR,stock.get(cursor),0);}
+    private void workshopName(FlightOverlay layer){
+        int x=81,y=53;
+        String title=workpiece.getType().getDescription().getString();
+        String id=Vehicles.key(workpiece),key=id.replace(':','.');
+        if(!Vehicles.superb(workpiece))title=Component.translatableWithFallback(key,id.substring(id.indexOf(':')+1).toUpperCase(Locale.ROOT)).getString();
+        layer.rect(x,y-16,1,20,WHITE);layer.badge(x+10,y-15,Vehicles.kind(workpiece));
+        layer.text(title,x+34,y,17,WHITE);
+        layer.rect(x+43+layer.width(title,17),y-16,1,20,WHITE);
+    }
     private void paint(){
         hits.clear();hud.begin();
         hud.vignette();
-        if(watchingAssembly()){
-            int x=81,y=53;
-            if(reveal<0||reveal>=240){
-                String title=workpiece.getType().getDescription().getString();
-                String id=Vehicles.key(workpiece),key=id.replace(':','.');
-                if(!Vehicles.superb(workpiece))title=Component.translatableWithFallback(key,id.substring(id.indexOf(':')+1).toUpperCase(Locale.ROOT)).getString();
-                hud.rect(x,y-16,1,20,WHITE);hud.badge(x+10,y-15,Vehicles.kind(workpiece));
-                hud.text(title,x+34,y,17,WHITE);
-                hud.rect(x+43+hud.width(title,17),y-16,1,20,WHITE);
-            }
+        if(watchingAssembly()&&!workshopReturn){
+            workshopName(hud);
             if(reveal<0){
                 float u=run.progress(minecraft.level.getGameTime(),0);
                 hud.rect(80,637,245,2,0x778f9ca4);hud.rect(80,637,(int)(245*u),2,BLUE);
@@ -880,6 +1043,8 @@ public abstract class HangarScreen extends Screen {
             case 3 -> menu("standby");
             case 4 -> menu(listCursor>=0?"tracks":"audio");
             case 6 -> menu("base");
+            case ADVANCED -> menu("advanced");
+            case LAYOUT -> menu("layout");
             case 9 -> menu(listCursor<0?"team":library==Library.BADGES?"badges":"entranceMusic");
             case 8 -> "0"+(personnel+1)+"   /   "+menu(listCursor<0?"ai":library==Library.MODELS?"models":library==Library.HELMETS?"helmets":"skins");
             case PREPARE -> menu("prepare");
@@ -907,6 +1072,7 @@ public abstract class HangarScreen extends Screen {
         }else if(listCursor>=0){
             paintList();
         }else{
+            if(page==LAYOUT)planView();
             var entries=choices();
             for(int i=0;i<entries.size();i++){
                 var entry=entries.get(i);
@@ -925,7 +1091,7 @@ public abstract class HangarScreen extends Screen {
                 hud.text(tr("modSupport",Vehicles.superb(preview)?tr("superb"):tr("limitless")),80,226,15,MUTED);
             }else if(page==4&&!music.playing.isEmpty()){
                 hud.text(hud.trim(trackName(music.playing),15,390),80,296,15,MUTED);
-            }else if(page==6&&bays[bay]!=null)
+            }else if(page==ADVANCED&&bays[bay]!=null)
                 hud.text(bays[bay].offset.toShortString()+"   /   "+bays[bay].route.size(),96,394,16,WHITE);
         }
         if(page==WORKSHOP)paintOrder();
@@ -935,7 +1101,7 @@ public abstract class HangarScreen extends Screen {
             String name=currentPilot().call(personnel);
             hud.text(hud.trim("0"+(personnel+1)+"    AI    "+name,16,225),880,130,16,BLUE);
         }else if(page==3||page==7||page==MEMBERS)flightList();
-        else if(shown()!=null&&page!=4&&page!=6&&page!=7&&page!=WORKSHOP)details(shown(),preview==null?slots[0]:slot);
+        else if(shown()!=null&&page!=4&&!editingSite()&&page!=7&&page!=WORKSHOP)details(shown(),preview==null?slots[0]:slot);
         int x=80;
         x=action(x,"Enter",tr(page==3&&focus==0?"launch":page==0&&slot<0?"allow":"ok"),this::next);
         x=action(x,"Esc",tr("return"),this::back);
@@ -944,8 +1110,8 @@ public abstract class HangarScreen extends Screen {
             x=action(x,"C",tr("workshop"),this::workshop);
             if(state.getBoolean("manage"))x=action(x,"B",tr("edit"),()->settings(6));
         }
-        if(page!=4&&page!=6&&page!=8&&page!=9&&page!=WORKSHOP)x=action(x,"M",tr("music"),()->settings(4));
-        hud.text(tr("nav")+(listCursor<0&&(page==4||page==6||page==8||page==9)&&choices().get(focus).adjustable?"     "+tr("adjust"):""),x,682,15,MUTED);
+        if(page!=4&&!editingSite()&&page!=8&&page!=9&&page!=WORKSHOP)x=action(x,"M",tr("music"),()->settings(4));
+        hud.text(tr("nav")+(listCursor<0&&(page==4||editingSite()||page==8||page==9)&&choices().get(focus).adjustable?"     "+tr("adjust"):""),x,682,15,MUTED);
         if(age<alertUntil){
             int span=hud.width(alert,17);
             hud.rect(628-span/2,632,span+24,28,0xda15232b);
@@ -1012,19 +1178,45 @@ public abstract class HangarScreen extends Screen {
     private void renderMenu(GuiGraphics g,int mx,int my,float dt){
         if(page==5){
             // No inventory rebuild, full-screen raster or texture upload while boarding.
-            g.drawString(minecraft.font,tr("takeover"),width/16,height*19/20,WHITE,false);
+            var skip=FlightClient.KEYS[0];
+            String binding=skip.isUnbound()||skip.matches(GLFW.GLFW_KEY_SPACE,0)||skip.matches(GLFW.GLFW_KEY_ESCAPE,0)
+                    ? "" : " / "+skip.getTranslatedKeyMessage().getString();
+            g.drawString(minecraft.font,tr("takeover",binding),width/16,height*19/20,WHITE,false);
             return;
         }
         if(hud==null){hud=new FlightOverlay();dirty=true;}
         if(watchingAssembly()){
-            if(dirty)paint();
-            if(reveal>=0){
-                float t=reveal+dt;
-                int shade=(int)(Math.max(0,1-t/250.)*118);
-                if(t<7||t>311)shade=Math.max(shade,(int)(244*Math.max(1-t/7.,(t-311)/9.)));
-                g.fill(0,0,width,height,(Math.min(255,shade)<<24)|0x070e17);
+            // Only upload a new HUD when there will be pixels on screen.
+            float t=reveal>=0?reveal+dt:(float)(minecraft.level.getGameTime()-run.finish())+dt;
+            if(t>=-34&&t<224){
+                double dim=Mth.smoothstep(Mth.clamp((t+34)/38.,0,1))
+                        *(1-Mth.smoothstep(Mth.clamp((t-13)/188.,0,1)));
+                g.fill(0,0,width,height,((int)(109*dim)<<24)|0x070e17);
             }
-            hud.show(g,width,height,reveal<0?1:Mth.clamp((reveal+dt-240)/9,0,1));
+            if(reveal>=0){
+                // Render only a small strip during the uncaptioned middle
+                // shot. The title fade itself needs no raster or upload.
+                if(reveal>=154&&workshopTitle==null){
+                    workshopTitle=new FlightOverlay(true);
+                    workshopTitle.begin();workshopName(workshopTitle);workshopTitle.commit();
+                }
+                if(reveal>=211&&(!workshopReturn||dirty)){
+                    prepareSelection();
+                    paint();
+                    dirty=false;
+                }
+                // Ignore movement over the hidden controls. Only fresh
+                // input may change the selection once it is visible.
+                lastX=mx;lastY=my;
+                if(workshopTitle!=null&&reveal>=240){
+                    double enter=Mth.smoothstep(Mth.clamp((t-240)/18.,0,1));
+                    double leave=Mth.smoothstep(Mth.clamp((Workshop.REVEAL_TICKS-t)/15.,0,1));
+                    workshopTitle.dissolve(g,width,height,(float)(enter*leave));
+                }
+                return;
+            }
+            if(dirty)paint();
+            hud.show(g,width,height,1);
             return;
         }
         if(!typing&&(mx!=lastX||my!=lastY)){
@@ -1054,12 +1246,15 @@ public abstract class HangarScreen extends Screen {
         }
         int delay=page==2?unlockAt:apron!=null&&!earlyMenu?51:3;
         float intro=Math.min((time-38)/6,(frame+dt-delay)/6);
-        hud.show(g,width,height,Mth.clamp(intro,0,1));
+        if(workshopReturn&&frame<21){
+            hud.dissolve(g,width,height,(float)Mth.smoothstep(Mth.clamp((frame+dt)/21.,0,1)));
+        }else hud.show(g,width,height,Mth.clamp(intro,0,1));
         if(page==9&&intro>.4)card.item(g,width,height,88,424);
     }
     @Override public boolean mouseClicked(double x,double y,int key){
         if(apron!=null&&!earlyMenu&&frame<51&&key==0){earlyMenu=true;return true;}
-        if(watchingAssembly()&&reveal>=0){if(key==0)finishAssembly();return true;}
+        if(page==5&&FlightClient.KEYS[0].matchesMouse(key)){onClose();return true;}
+        if(watchingAssembly()&&reveal>=0){if(key==0||FlightClient.KEYS[0].matchesMouse(key))skipAssembly();return true;}
         if(typing){typing=false;dirty=true;if(key!=0)return true;}
         if(key==1&&page!=5){back();return true;}
         if(key!=0)return false;
@@ -1076,7 +1271,7 @@ public abstract class HangarScreen extends Screen {
     @Override public boolean keyPressed(int key,int scan,int mod){
         if(apron!=null)earlyMenu=true;
         if(watchingAssembly()){
-            if(reveal>=0&&(key==GLFW.GLFW_KEY_SPACE||key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_K||key==GLFW.GLFW_KEY_ESCAPE))finishAssembly();
+            if(reveal>=0&&(key==GLFW.GLFW_KEY_SPACE||key==GLFW.GLFW_KEY_ENTER||FlightClient.KEYS[0].matches(key,scan)||key==GLFW.GLFW_KEY_ESCAPE))skipAssembly();
             else if(key==GLFW.GLFW_KEY_ESCAPE)onClose();
             return true;
         }
@@ -1084,7 +1279,7 @@ public abstract class HangarScreen extends Screen {
         if(sending)return true;
         boolean enter=key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER||key==GLFW.GLFW_KEY_SPACE;
         if(page==5){
-            if(key==GLFW.GLFW_KEY_SPACE||key==GLFW.GLFW_KEY_K||key==GLFW.GLFW_KEY_ESCAPE){onClose();return true;}
+            if(key==GLFW.GLFW_KEY_SPACE||FlightClient.KEYS[0].matches(key,scan)||key==GLFW.GLFW_KEY_ESCAPE){onClose();return true;}
             return false;
         }
         if(listCursor>=0){
@@ -1105,7 +1300,7 @@ public abstract class HangarScreen extends Screen {
         if(key==GLFW.GLFW_KEY_C&&page==0){workshop();return true;}
         if(key==GLFW.GLFW_KEY_X&&page==0){repair();return true;}
         if(key==GLFW.GLFW_KEY_B&&page==0&&state.getBoolean("manage")){settings(6);return true;}
-        if(key==GLFW.GLFW_KEY_M&&page!=WORKSHOP&&page!=6&&page!=8&&page!=9){if(page==4)back();else settings(4);return true;}
+        if(key==GLFW.GLFW_KEY_M&&page!=WORKSHOP&&!editingSite()&&page!=8&&page!=9){if(page==4)back();else settings(4);return true;}
         return super.keyPressed(key,scan,mod);
     }
 }

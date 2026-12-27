@@ -17,17 +17,17 @@ final class AssemblyCrane {
     private final Vec3[] feet=new Vec3[4];
     private final Vec3 axis,forward,origin;
     private final double width,depth;
-    private double height,extension=1;
+    private double height=Double.NaN,extension=1;
     void deploy(double fraction){extension=Mth.clamp(fraction,0,1);}
 
     AssemblyCrane(Entity v){
         var spec=VehicleGeometry.profile(v);
         origin=v.position();
-        width=Math.max(2.48,spec.halfWidth()+1.28);
-        depth=Math.max(2.26,spec.halfLength()+1.26);
+        width=Math.max(8.2,Math.min(11.35,spec.halfWidth()+1.1));
+        depth=Math.max(9.38,Math.min(13.48,spec.halfLength()+1.26));
         axis=GroundCrew.at(v,1,0,0).subtract(origin);
         forward=GroundCrew.at(v,0,0,1).subtract(origin);
-        double room=Math.max(3.8,spec.height()+Math.min(2.44,depth*.36)+1.26);
+        double room=Math.max(5.68,spec.height()+2.82);
         for(int i=0;i<4;i++){
             Vec3 floor=PilotShow.support(v,GroundCrew.at(v,i%2==0?-width:width,0,i<2?-depth:depth));
             if(floor==null||Math.abs(floor.y-origin.y)>.34)return;
@@ -43,14 +43,15 @@ final class AssemblyCrane {
                 }
             }
         }
-        if(room>spec.height()+.66)height=origin.y+room;
+        height=origin.y+room;
     }
+    double maxHeight(){return Double.isFinite(height)?height:origin.y+6.8;}
     private Vec3 onRail(Vec3 foot){
         double elevation=Math.min(1,extension/.56);
         return new Vec3(foot.x,origin.y+(height-origin.y)*elevation,foot.z);
     }
     void render(Scene s,Entity v,AssemblyLift current,AssemblyLift next,float t){
-        if(height==0||extension<.005||s.camera().distanceToSqr(origin)>72*72)return;
+        if(!Double.isFinite(height)||extension<.005||s.camera().distanceToSqr(origin)>72*72)return;
         int light=LevelRenderer.getLightColor(v.level(),v.blockPosition().above());
         double raise=Math.min(1,extension/.56);
         for(var base:feet){
@@ -65,24 +66,43 @@ final class AssemblyCrane {
         if(extension<=.56)return;
         double span=(extension-.56)/.44;
         Vec3 parked=origin.add(axis.scale(width-.56)).add(forward.scale(-depth+.6));
-        Vec3 pick=current==null?null:current.pickup(s);
-        Vec3 upcoming=next==null?null:next.pickup(s);
-        double release=current==null?0:current.release(t);
-        Vec3 guide=(pick==null?parked:pick).lerp(upcoming==null?parked:upcoming,release).subtract(origin);
+        Vec3 pick=current==null||!current.ready()?null:current.hook(s);
+        Vec3 upcoming=next==null||!next.ready()?null:next.hook(s);
+        double transfer=current==null?Mth.smoothstep(Mth.clamp(t/.087,0,1)):current.bridge();
+        Vec3 guide=(pick==null?parked:pick).lerp(upcoming==null?parked:upcoming,transfer).subtract(origin);
         double x=Mth.clamp(guide.dot(axis),.42-width,width-.42);
         double z=Mth.clamp(guide.dot(forward),.22-depth,depth-.22);
         Vec3 center=onRail(origin).add(forward.scale(-depth+.26+span*(z+depth-.26))).add(0,-.128,0);
-        bar(s,center.add(axis.scale(width*(1-2*span))),center.add(axis.scale(width)),.148,Blocks.YELLOW_TERRACOTTA,light);
+        for(int side=-1;side<=1;side+=2){
+            Vec3 girder=center.add(forward.scale(side*.155));
+            bar(s,girder.add(axis.scale(width*(1-2*span))),girder.add(axis.scale(width)),.156,Blocks.YELLOW_TERRACOTTA,light);
+            Vec3 end=side<0?center.add(axis.scale(width*(1-2*span))):center.add(axis.scale(width));
+            bar(s,end.add(forward.scale(-.44)),end.add(forward.scale(.44)),.188,Blocks.GRAY_CONCRETE,light);
+        }
         Vec3 hook=center.add(axis.scale(width+(x-width)*span)).add(0,-.086,0);
-        bar(s,hook.add(axis.scale(-.32)),hook.add(axis.scale(.32)),.244,Blocks.GRAY_CONCRETE,light);
-        double reach=pick==null?.32:Math.max(.24,hook.y-pick.y-.074);
-        double line=span*(.32+(reach-.32)*(current==null?0:current.lower(t))*(1-release));
-        Vec3 lock=hook.add(0,-line,0);
+        bar(s,hook.add(axis.scale(-.39)),hook.add(axis.scale(.39)),.29,Blocks.GRAY_CONCRETE,light);
+        bar(s,hook.add(axis.scale(-.31)).add(0,-.134,0),hook.add(axis.scale(.31)).add(0,-.134,0),.10,Blocks.BLACK_CONCRETE,light);
+        double paid=pick==null?0:current.winch();
+        Vec3 lock=hook.add(0,-.37*span,0);
+        if(pick!=null)lock=lock.lerp(pick.add(0,.27,0),paid);
         for(int sign=-1;sign<=1;sign+=2)
-            bar(s,hook.add(axis.scale(.10*sign)),lock.add(axis.scale(.045*sign)),.022,Blocks.BLACK_CONCRETE,light);
-        bar(s,lock.add(0,-.072,0),lock.add(0,.13,0),.15,Blocks.YELLOW_TERRACOTTA,light);
+            bar(s,hook.add(axis.scale(.18*sign)),lock.add(axis.scale(.072*sign)),.045,Blocks.BLACK_CONCRETE,light);
+        bar(s,lock.add(0,-.10,0),lock.add(0,.14,0),.176,Blocks.YELLOW_TERRACOTTA,light);
+        bar(s,lock.add(0,-.21,0),lock.add(0,-.075,0),.068,Blocks.IRON_BLOCK,light);
+        Vec3 cross=lock.add(0,-.23,0);
+        double spread=pick==null?0:current.clamp();
+        for(int k=0;k<2;k++){
+            Vec3 stow=cross.add(axis.scale(k==0?-.26:.26));
+            Vec3 point=pick==null?stow:current.grip(s,k);
+            Vec3 arm=stow.lerp(new Vec3(point.x,cross.y,point.z),spread);
+            Vec3 claw=arm.lerp(point,spread);
+            bar(s,cross,arm,.083,Blocks.GRAY_CONCRETE,light);
+            bar(s,arm,claw,.064,Blocks.YELLOW_TERRACOTTA,light);
+            bar(s,claw,claw.add(0,.092,0),.111,Blocks.BLACK_CONCRETE,light);
+            if(spread>.95)bar(s,claw.add(0,.056,0),claw.add(0,.08,0),.117,Blocks.ORANGE_CONCRETE,light);
+        }
     }
-    private static void bar(Scene s,Vec3 a,Vec3 b,double width,Block block,int light){
+    static void bar(Scene s,Vec3 a,Vec3 b,double width,Block block,int light){
         Vec3 delta=b.subtract(a),r=a.lerp(b,.5).subtract(s.camera());
         if(delta.lengthSqr()<.000001)return;
         var p=s.pose();

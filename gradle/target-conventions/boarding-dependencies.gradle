@@ -66,6 +66,23 @@ def extractSuperbModelApi = tasks.register('extractSuperbModelApi', Sync) {
 }
 def superbModelApi = files(modelApiDir.map { it.asFileTree.matching { include 'META-INF/jarjar/*.jar' } })
         .builtBy(extractSuperbModelApi)
+// PALM ships its own Bendable Cuboids. Use the very same API for private
+// actor models without adding a second renderer to the runtime or release.
+if (!forgeTarget) {
+    def moreArchive = configurations.create('crewBendSource') {
+        canBeConsumed = false
+        transitive = false
+    }
+    def localMore = fileTree('libs') { include 'playeranimationlibrarymorerotation-*.jar' }
+    dependencies.add(moreArchive.name, localMore.isEmpty()
+            ? 'maven.modrinth:playeranimationlibrarymorerotation:1.3.0+mc1.21.1-neoforge' : localMore)
+    def extracted = layout.buildDirectory.dir('compile-dependencies/crew')
+    def extract = tasks.register('extractCrewBends', Sync) {
+        from({ zipTree(moreArchive.singleFile).matching { include 'META-INF/jarjar/BendableCuboidsForge-*.jar' } })
+        into extracted
+    }
+    dependencies.add('compileOnly', files(extracted.map { it.asFileTree.matching { include '**/*.jar' } }).builtBy(extract))
+}
 dependencies {
     if (!fileTree('libs') { include 'interactive_animation-*.jar' }.isEmpty()) {
         // The template already remaps local Forge artifacts.

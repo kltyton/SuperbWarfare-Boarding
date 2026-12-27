@@ -20,8 +20,9 @@ import org.lwjgl.glfw.GLFW;
 public final class FlightClient {
     private static final Minecraft MC=Minecraft.getInstance();
     private static KeyMapping key(String name,int code){return new KeyMapping("key.sortie."+name,code,"key.categories.sortie");}
-    public static final KeyMapping[] KEYS={key("skip",GLFW.GLFW_KEY_K),
-            key("radio",GLFW.GLFW_KEY_J),key("flight",GLFW.GLFW_KEY_G),
+    // Keep the vehicle's exit, landing gear and thermal vision keys free.
+    public static final KeyMapping[] KEYS={key("skip",GLFW.GLFW_KEY_BACKSLASH),
+            key("radio",GLFW.GLFW_KEY_LEFT_BRACKET),key("flight",GLFW.GLFW_KEY_RIGHT_BRACKET),
             key("entry",GLFW.GLFW_KEY_UNKNOWN),key("cinema",GLFW.GLFW_KEY_UNKNOWN),
             key("cover",GLFW.GLFW_KEY_UNKNOWN),key("split",GLFW.GLFW_KEY_UNKNOWN),
             key("assist",GLFW.GLFW_KEY_UNKNOWN),key("hold",GLFW.GLFW_KEY_UNKNOWN),
@@ -208,9 +209,9 @@ public final class FlightClient {
             if(h.workStage>=0)continue;
             boolean local=menu!=null&&menu.base.equals(h.getBlockPos());
             var cell=factory.get(h);
-            if(cell!=null&&(!local||menu.watchingAssembly()||menu.workshopOpen()))
-                cell.render(scene,AssemblyScene.live(h)&&(!local||menu.watchingAssembly()));
-            else if((!local||menu.workshopOpen())&&h.bays[0]!=null)AssemblyScene.standby(scene,h);
+            if(cell!=null&&cell.active()&&(!local||menu.watchingAssembly()||menu.workshopOpen()))
+                cell.render(scene,AssemblyScene.live(h)&&(!local||menu.watchingAssembly()&&!menu.showingProduct()));
+            else if((!local||menu.workshopOpen()||menu.showingProduct())&&h.bays[0]!=null)AssemblyScene.standby(scene,h);
             if(local)continue;
             var cache=view.get(h);if(cache==null)continue;
             for(var v:cache.vehicles)if(v!=null&&v.distanceToSqr(camera.getPosition())<16384)scene.parked(v,0,0,false);

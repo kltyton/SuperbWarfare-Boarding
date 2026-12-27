@@ -8,6 +8,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** Coordinates are measured from the back wall at the control station, looking down the taxiway. */
 final class Airfield {
+    static final int INSET=4;
     final LinkedHashMap<BlockPos,BlockState> plan=new LinkedHashMap<>();
     final BlockPos origin,desk;
     final Direction forward,right;
@@ -19,7 +20,7 @@ final class Airfield {
     Airfield(BlockPos origin,Direction facing,boolean dock,boolean sloped){
         this.sloped=sloped;
         this.origin=origin;this.forward=facing;right=facing.getClockWise();this.dock=dock;
-        desk=at(0,0,2);
+        desk=at(0,0,dock?2:INSET);
         if(dock)pier();else hangar();
         plan.put(desk,Sortie.BLOCK.get().defaultBlockState().setValue(TerminalBlock.FACE,forward.getOpposite()));
     }
@@ -96,7 +97,7 @@ final class Airfield {
             }
             if(a==15&&z%12==8){
                 for(int k=-1;k<=1;k++)put(x,0,z+k,Blocks.CUT_COPPER);
-                put(x,1,z,Blocks.IRON_BLOCK);put(x,2,z,Blocks.LANTERN);
+                put(x,1,z,Blocks.SMOOTH_STONE);put(x,2,z,Blocks.LANTERN);
             }
             if(a==14&&z%12==6){
                 put(x,0,z,Blocks.RED_CONCRETE);put(x,1,z,Blocks.SMOOTH_STONE_SLAB);

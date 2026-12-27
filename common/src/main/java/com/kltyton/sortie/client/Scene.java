@@ -1,6 +1,7 @@
 package com.kltyton.sortie.client;
 
 import com.kltyton.sortie.hangar.VehicleGeometry;
+import com.kltyton.sortie.hangar.HangarDoors;
 import com.kltyton.sortie.hangar.Vehicles;
 import com.kltyton.sortie.*;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -19,6 +20,7 @@ import net.minecraft.world.phys.*;
 
 public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float delta) {
     private static final Minecraft MC=Minecraft.getInstance();
+    double clock(){return MC.level.getGameTime()+(double)delta;}
     private record ServicePost(BlockPos bay,int role){}
     private static final Map<ServicePost,Station> POSTS=new LinkedHashMap<>();
     // A different vehicle's dimensions can move a service point. The ground crew
@@ -26,13 +28,14 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
     private static final class Station {
         Vec3 pos;
         double time,stride,walking,work=1;
+        final CrewGaze neck=new CrewGaze();
         float yaw;
         Station(Vec3 pos,float yaw,double time){
             this.pos=pos;this.time=time;this.yaw=yaw;
         }
     }
     private void attendant(Entity v,int role,Vec3 goal,float heading,float look,float pitch,String motion){
-        double time=MC.level.getGameTime()+delta;
+        double time=clock();
         var key=new ServicePost(BlockPos.containing(v.position()),role);
         var person=POSTS.computeIfAbsent(key,k->new Station(goal,heading,time));
         if(POSTS.size()>96){
@@ -59,10 +62,10 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
         int light=LevelRenderer.getLightColor(MC.level,BlockPos.containing(person.pos.add(0,.8,0)));
         float gaze=(float)(5+(pitch-5)*person.work);
         float turnHead=(float)(person.work*net.minecraft.util.Mth.wrapDegrees(look-heading));
-        CrewRig.paint(this,person.pos,person.yaw,turnHead,gaze,motion,time+role*23.74,person.stride,person.walking,person.work,0,light);
+        CrewRig.paint(this,person.neck,person.pos,person.yaw,turnHead,gaze,motion,time+role*23.74,person.stride,person.walking,person.work,0,light);
     }
     private static ArmorStand helmet;
-    public static void clear(){PreviewSurfaces.begin();POSTS.clear();helmet=null;}
+    public static void clear(){PreviewSurfaces.begin();POSTS.clear();CrewGaze.clear();helmet=null;CrewBody.clear();}
     void part(Block block,double x,double y,double z,double w,double h,double d,int light){
         pose.pushPose();pose.translate(x-w*.5,y-h*.5,z-d*.5);pose.scale((float)w,(float)h,(float)d);
         MC.getBlockRenderer().renderSingleBlock(block.defaultBlockState(),pose,source,light,OverlayTexture.NO_OVERLAY);
@@ -104,7 +107,7 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
         }
         pose.popPose();
     }
-    void doors(com.kltyton.sortie.hangar.HangarDoors doors){
+    void doors(HangarDoors doors){
         if(!doors.installed())return;
         for(boolean exit:new boolean[]{false,true}){
             var pos=doors.portal(exit);
@@ -115,19 +118,46 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
             pose.pushPose();
             pose.translate(rel.x,rel.y,rel.z);
             pose.mulPose(Axis.YP.rotationDegrees(-doors.heading().toYRot()));
-            for(int side:new int[]{-1,1})for(int i=0;i<4;i++){
-                // Four independent tracks per jamb. The leaves nest in the
-                // facade pockets outside the clear opening.
-                double x=side*(1.5625+3.125*i+(12.5-3.125*i)*slide);
-                double z=(exit?1:-1)*(.03+.114*i+.54*slide);
-                part(Sortie.LINER.get(),x,4.49,z,3.12,8.96,.094,light);
-                for(double face:new double[]{-.053,.053}){
-                    part(Sortie.POST.get(),x-side*1.49,4.49,z+face,.116,8.96,.01,light);
-                    part(Blocks.GRAY_CONCRETE,x,.32,z+face,3.10,.59,.009,light);
-                    part(Blocks.CYAN_TERRACOTTA,x,1.27,z+face,3.10,.23,.009,light);
-                    part(Blocks.GRAY_CONCRETE,x,6.85,z+face,3.10,1.12,.009,light);
-                    for(int window:new int[]{-1,1})part(Blocks.LIGHT_BLUE_TERRACOTTA,x+window*.745,6.85,z+face*1.15,1.32,.86,.006,light);
-                    if(i==0)part(Blocks.YELLOW_TERRACOTTA,x-side*1.30,1.66,z+face*1.22,.14,3.24,.01,light);
+            double inward=exit?-1:1;
+            double back=HangarDoors.railDepth(HangarDoors.TRACKS-1)+HangarDoors.DEPTH*.5;
+            // A closed box track above the passage, behind the open lattice lintel.
+            part(Blocks.GRAY_CONCRETE,0,9.11,inward*(.5+back)*.5,32.5,.22,back-.5,light);
+            for(int side=-1;side<=1;side+=2){
+                // The structural columns are open I beams, not solid cubes.
+                // Line the reveal on the aperture side and close the rear flange.
+                double jamb=HangarDoors.JAMB, stop=HangarDoors.STOP;
+                part(Blocks.GRAY_CONCRETE,side*(jamb+.03125),4.5,-inward*.0625,.0625,9,.875,light);
+                part(Blocks.GRAY_CONCRETE,side*(jamb+.50),4.5,inward*(.375+stop)*.5,1,9,stop-.375,light);
+                double turn=back-HangarDoors.DEPTH;
+                part(Blocks.BLACK_CONCRETE,side*(HangarDoors.returnEdge(slide)+HangarDoors.RETURN*.5),
+                        4.5,inward*(turn+stop)*.5,HangarDoors.RETURN,9,turn-stop,light);
+                for(int i=0;i<HangarDoors.TRACKS;i++){
+                    double edge=HangarDoors.innerEdge(i,slide);
+                    double z=(exit?-1:1)*HangarDoors.railDepth(i);
+                    double span=HangarDoors.width(i);
+                    // Structural divisions rather than decals stacked a fraction
+                    // of a pixel apart. Both sides see exactly the same window.
+                    double stile=.108, panel=span-stile;
+                    double x=side*(edge+stile+panel*.5);
+                    double depth=HangarDoors.DEPTH;
+                    part(Blocks.GRAY_CONCRETE,side*(edge+stile*.5),4.5,z,stile,9,depth,light);
+                    if(i+1<HangarDoors.TRACKS){
+                        // Rear wiper rides on the next sheet. A simple overlap
+                        // still lets the sky through when looking along the rails.
+                        double gap=HangarDoors.railDepth(i+1)-HangarDoors.railDepth(i)-depth;
+                        part(Blocks.BLACK_CONCRETE,side*(edge+span-HangarDoors.SEAL*.5),4.5,
+                                z+inward*(depth+gap)*.5,HangarDoors.SEAL,9,gap,light);
+                    }
+                    part(Blocks.GRAY_CONCRETE,x,.30,z,panel,.60,depth,light);
+                    part(Sortie.LINER.get(),x,.885,z,panel,.57,depth,light);
+                    part(Blocks.CYAN_TERRACOTTA,x,1.28,z,panel,.22,depth,light);
+                    part(Sortie.LINER.get(),x,3.845,z,panel,4.91,depth,light);
+                    part(Blocks.GRAY_CONCRETE,x,6.36,z,panel,.12,depth,light);
+                    part(Blocks.LIGHT_BLUE_TERRACOTTA,x,6.85,z,panel,.86,depth,light);
+                    part(Blocks.GRAY_CONCRETE,x,7.34,z,panel,.12,depth,light);
+                    part(Sortie.LINER.get(),x,8.20,z,panel,1.60,depth,light);
+                    if(i==0)for(int face=-1;face<=1;face+=2)
+                        part(Blocks.YELLOW_TERRACOTTA,side*(edge+.236),1.66,z+face*.071,.122,3.24,.018,light);
                 }
             }
             pose.popPose();
@@ -136,9 +166,10 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
 
     public void builders(com.kltyton.sortie.hangar.Hangar h){
         if(camera.distanceToSqr(Vec3.atCenterOf(h.getBlockPos()))>192*192)return;
-        h.showWork(delta,this::worker);
+        h.showWork(delta,(phase,id,base,y,heading,width,contact,pier,work,speed)->
+                worker(CrewGaze.at(h,100+id),phase,id,base,y,heading,width,contact,pier,work,speed));
     }
-    private void worker(int phase,int id,Vec3 base,double y,float heading,int width,float contact,boolean pier,float work,float speed){
+    private void worker(CrewGaze neck,int phase,int id,Vec3 base,double y,float heading,int width,float contact,boolean pier,float work,float speed){
         double distance=camera.distanceToSqr(base);
         if(distance>128*128)return;
         boolean paving=phase==0&&!pier;
@@ -185,14 +216,14 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
             pose.popPose();
         }
         if(distance>112*112)return;
-        double timer=MC.level.getGameTime()+delta;
+        double timer=clock();
         float sweep=(float)Math.sin(timer*.061+id*2.47);
         Vec3 feet=base.add(0,y+.018,0);
         boolean install=!pier&&phase!=3&&!paving&&phase>=1&&work>.03;
         String motion=pier?"pier":install?"fasten":"controls";
         float pitch=pier?31+contact*5:phase==3&&work>.1?-23-contact*4:install?-4+contact*4:9+sweep*4;
         double stride=(base.x+base.z)*Math.PI/.58;
-        CrewRig.paint(this,feet,heading,sweep*(install?3:10),pitch,motion,timer+id*17.63,
+        CrewRig.paint(this,neck,feet,heading,sweep*(install?3:10),pitch,motion,timer+id*17.63,
                 stride,pier?Math.min(1,speed*2):0,pier||install?work:1,contact,light);
     }
     private void bench(Vec3 at,float heading){
@@ -250,10 +281,10 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
     static float previewTime(Entity e,float delta){
         return Vehicles.isVehicle(e)&&!(Vehicles.superb(e))?1f:delta;
     }
-    void assemblyModel(Entity vehicle,float progress,AssemblyCrane crane){
+    void assemblyModel(Entity vehicle,float progress,AssemblyCrane crane,AssemblyTransport transport){
         vehicle.tickCount=Vehicles.superb(vehicle)?(int)(MC.level.getGameTime()%100000)+1:1;
         PreviewSurfaces.observe(vehicle);
-        AssemblyParts.begin(this,vehicle,progress);
+        AssemblyParts.begin(this,vehicle,progress,transport,crane);
         try{
             render(vehicle,vehicle.position(),vehicle.getYRot());
             AssemblyParts.rig(this,crane);
@@ -292,7 +323,7 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
         if(hero&&page==1)equipment(v,ticks+delta);
         if(hero&&page==14)return;
         boolean water=Vehicles.kind(v).equals("BOAT");
-        double clockWorld=MC.level.getGameTime()+delta;
+        double clockWorld=clock();
         float sweep=(float)Math.sin(clockWorld*.033);
         double w=p.halfWidth(),d=p.halfLength();
         if(!water){
@@ -309,10 +340,15 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
             attendant(v,0,GroundCrew.at(v,x,0,z),yaw-90,yaw-85+sweep*6,27,"ratchet");
             double chiefX=Math.max(3.15,w+1.13);
             float check=(float)(.5-.5*Math.cos(clockWorld*.041));
-            attendant(v,1,GroundCrew.at(v,chiefX,0,-d*.078),yaw+81,yaw+75+check*15,5+check*26,"clipboard");
+            attendant(v,1,GroundCrew.at(v,chiefX,0,-d*.078),yaw+81,yaw+75+check*15,5+check*26,"inspect");
             if(w>2.5&&d>3.6){
                 double flank=w+1.37;
-                attendant(v,2,GroundCrew.at(v,-flank,0,-d*.23),yaw-80,yaw-80+sweep*19,3,"at_ease");
+                // Walk the outside of the wing, report, then check the tail.
+                double cycle=clockWorld%373;
+                double patrol=smooth(cycle,28,88)*(1-smooth(cycle,210,270));
+                var checkPoint=GroundCrew.at(v,-flank,0,-d*(.17+.48*patrol));
+                if(PilotShow.support(v,checkPoint)!=null)
+                    attendant(v,2,checkPoint,yaw-80,yaw-80+sweep*19,3,"patrol");
                 attendant(v,3,GroundCrew.at(v,flank,0,-d*.69),yaw+52,yaw+48-sweep*12,2,page==3?"marshall":"at_ease");
                 if(aircraft){
                     double socket=jet?Math.max(3.41,w*.46):w+1.65;

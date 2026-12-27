@@ -18,16 +18,16 @@ final class AssemblyMesh {
         var faces=mesh.get("polys");
         // Named topology (tri_list / quad_list) has implicit indexing.
         if(faces==null||!faces.isJsonArray()||!mesh.has("positions"))
-            return Map.of(tag<0?2:tag,mesh);
+            return Map.of(classifier.group(tag,POINT,POINT),mesh);
         var vertices=mesh.getAsJsonArray("positions");
         var sorted=new TreeMap<Integer,JsonArray>();
         for(var face:faces.getAsJsonArray()){
-            if(!face.isJsonArray()||face.getAsJsonArray().size()==0)return Map.of(tag<0?2:tag,mesh);
+            if(!face.isJsonArray()||face.getAsJsonArray().size()==0)return Map.of(classifier.group(tag,POINT,POINT),mesh);
             var center=new float[3];
             for(var corner:face.getAsJsonArray()){
-                if(!corner.isJsonArray()||corner.getAsJsonArray().size()<3)return Map.of(tag<0?2:tag,mesh);
+                if(!corner.isJsonArray()||corner.getAsJsonArray().size()<3)return Map.of(classifier.group(tag,POINT,POINT),mesh);
                 int index=corner.getAsJsonArray().get(0).getAsInt();
-                if(index<0||index>=vertices.size())return Map.of(tag<0?2:tag,mesh);
+                if(index<0||index>=vertices.size())return Map.of(classifier.group(tag,POINT,POINT),mesh);
                 var vertex=vertices.get(index).getAsJsonArray();
                 for(int i=0;i<3;i++)center[i]+=vertex.get(i).getAsFloat();
             }

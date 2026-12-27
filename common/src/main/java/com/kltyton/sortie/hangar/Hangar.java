@@ -55,8 +55,10 @@ public abstract class Hangar extends BlockEntity {
         if(cornerA!=null && cornerB!=null)
             return new AABB(worldPosition.offset(cornerA)).minmax(new AABB(worldPosition.offset(cornerB)));
         Direction forward=getBlockState().getValue(TerminalBlock.FACE).getOpposite();
-        BlockPos start=worldPosition.relative(forward,-2);
         Direction lateral=forward.getClockWise();
+        BlockPos start=doors.installed()
+                ?worldPosition.relative(forward,-doors.inset()).relative(lateral,14)
+                :worldPosition.relative(forward,-2);
         return new AABB(start.relative(lateral,-17)).minmax(new AABB(start.relative(lateral,17).relative(forward,36).above(16)));
     }
     private boolean inArea(BlockPos pos){return cornerA==null || area().contains(Vec3.atCenterOf(pos));}
@@ -417,7 +419,27 @@ public abstract class Hangar extends BlockEntity {
             return;
         }
         int bay=a.a(), slot=a.b();
-        if(bay<0||bay>=4||slot< -1||slot>=54)return;
+        if(bay<0||bay>=4)return;
+        if(a.op()==Action.LAYOUT){
+            if(!h.manager(p)||!BayLayout.validWire(a))return;
+            var layout=BayLayout.decode(a);
+            if(!layout.fits()){tell(p,"outside");return;}
+            if(h.slots[bay]>=0&&(h.bays[bay]==null||!h.bays[bay].offset.equals(layout.offset())||h.bays[bay].facing!=layout.facing())){
+                tell(p,"occupiedSite");return;
+            }
+            for(var point:List.of(layout.first(),layout.last(),layout.offset(),layout.berth().route.get(0))){
+                BlockPos pos=h.worldPosition.offset(point);
+                if(h.level.isOutsideBuildHeight(pos)||!h.level.getWorldBorder().isWithinBounds(pos)
+                        ||!p.mayInteract(h.level,pos)){tell(p,"outside");return;}
+            }
+            var box=layout.box(h.worldPosition);
+            for(int i=0;i<h.bays.length;i++)if(i!=bay&&h.slots[i]>=0&&h.bays[i]!=null
+                    &&!box.contains(h.bays[i].at(h.worldPosition))){tell(p,"occupiedSite");return;}
+            MARKERS.remove(p);
+            h.cornerA=layout.first();h.cornerB=layout.last();h.outline=true;
+            h.bays[bay]=layout.berth();h.sync();h.open(p);return;
+        }
+        if(slot< -1||slot>=54)return;
         switch(a.op()){
             case Action.TRACK -> {
                 String key=a.key();

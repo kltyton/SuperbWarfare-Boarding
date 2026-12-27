@@ -51,18 +51,34 @@ def track(poses, length):
     return bones
 
 
+def rotate(v, pitch, yaw, roll):
+    x, y, z = v
+    p, q, r = map(radians, (pitch, yaw, roll))
+    y, z = y*cos(p)-z*sin(p), z*cos(p)+y*sin(p)
+    x, z = x*cos(q)+z*sin(q), z*cos(q)-x*sin(q)
+    return x*cos(r)-y*sin(r), y*cos(r)+x*sin(r), z
+
+
 def pose(lean, twist, look, hip, pitch, roll, shift, left, right, lead, trail):
-    # Roll/twist pivot at the belt. PAL receives each shoulder in model space.
-    reach = -sin(radians(lean))
-    chest = (shift, hip, 0)
-    at = (shift+sin(radians(roll))*6, hip-.4*abs(reach), reach*4)
-    face = (shift+sin(radians(roll))*10, hip-9*(1-cos(radians(lean))), reach*9)
-    out = [(face, (pitch, look, roll*.30)), (at, (lean, twist, roll), (lean*.22, 0, 0))]
+    # PAL has six independent roots. Solve the waist and rib cage first,
+    # then carry the head, jacket and sleeve anchors with the upper spine.
+    root = (lean*.59, twist*.27, roll*.38)
+    chest = (lean*.41, twist*.73, roll*.62)
+    def anchor(x, y):
+        upper = rotate((x, y-6, 0), *chest) if y < 6 else (x, y-6, 0)
+        a, b, c = rotate((upper[0], upper[1]-6, upper[2]), *root)
+        return shift+a-x, hip+y-12-b, c
+    at = rotate((0, -12, 0), *root)
+    out = [(anchor(0, 0), (pitch, look, roll*.24)),
+           ((shift+at[0], hip-12-at[1], at[2]), root, (-chest[0], chest[1], chest[2]))]
     for sign, (lift, elbow, flare) in ((1, left), (-1, right)):
-        anchor = (face[0], face[1]+sign*4*sin(radians(roll)), face[2]-sign*4*sin(radians(twist)))
-        out.append((anchor, (lift, twist*.5+sign*flare*.36, -sign*flare), (-elbow, 0, 0)))
+        # Close towards the chest on flexion. Keep the elbow outside the ribs.
+        tuck = min(elbow*.078, flare*.61)
+        out.append((anchor(sign*5, 2), (lift, twist*.52+sign*flare*.32, -sign*flare),
+                    (-elbow, sign*tuck*.54, sign*tuck)))
     for sign, (thigh, knee, spread) in ((1, lead), (-1, trail)):
-        out.append((chest, (thigh, twist*.14, -sign*spread), (knee, 0, 0)))
+        out.append((anchor(sign*1.9, 12), (thigh, twist*.14, -sign*spread),
+                    (knee, -sign*min(knee*.025, spread*.5), sign*spread*.34)))
     return out
 
 
@@ -85,8 +101,8 @@ def gait(t, cycles, running):
     if running:
         thigh = (-15, 16, 28, 8, -28, -52, -46, -35)
         knee = (30, 17, 33, 61, 66, 49, 24, 12)
-        upper = (12, -15, -31, -24, 4, 35, 48, 37)
-        elbow = (38, 44, 46, 41, 32, 24, 17, 24)
+        upper = (27, 0, -20, -14, 8, 39, 52, 48)
+        elbow = (55, 63, 71, 66, 57, 46, 41, 46)
     else:
         thigh = (-8, 9, 20, 12, -14, -29, -30, -23)
         knee = (16, 9, 9, 21, 38, 28, 16, 8)
@@ -95,7 +111,8 @@ def gait(t, cycles, running):
     def leg(p):
         return (gain*stride_sample(thigh,p), gain*stride_sample(knee,p), 1.0*gain)
     def arm(p):
-        return (gain*stride_sample(upper,p), gain*stride_sample(elbow,p), 3.6+gain*1.6)
+        return (gain*stride_sample(upper,p-.036), gain*stride_sample(elbow,p-.076),
+                3.6+gain*((5.4 if running else 2.4)+.8*cos(p*2*pi)))
     # PAL position is in model pixels. Keep the supporting boot on the
     # surface, including the two-pixel toe. Permit a short flight after push-off.
     left, right = leg(phase), leg(phase+.5)
@@ -106,8 +123,9 @@ def gait(t, cycles, running):
     y = max(sole(left),sole(right))-12
     if running:
         y += gain*.48*max(0,-cos(4*pi*phase))**2
-    return pose(gain*(6.4 if running else 2.5), -5.6*gain*sin(a), gain*sin(a), y,
-                gain*(.6+.5*cos(2*a)), 1.25*gain*cos(a), gain*.27*cos(a),
+    return pose(gain*((8.2 if running else 2.5)+.84*cos(2*a-.36)),
+                -(8 if running else 5.6)*gain*sin(a-.32), gain*sin(a-.62), y,
+                gain*(.6+.5*cos(2*a)), 1.62*gain*cos(a-.14), gain*.43*cos(a+.15),
                 arm(phase), arm(phase+.5), left, right)
 
 
@@ -377,7 +395,39 @@ def solve(token, side, arm, lean):
     if mirrored:
         a, b, c, d = b, a, d, c
         twist, gaze, roll, load = -twist, -gaze, -roll, -load
-    return pose(pitch, twist, gaze, hip, nod, roll, load, a, b, c, d)
+    return (pitch, twist, gaze, hip, nod, roll, load, *a, *b, *c, *d)
+
+
+def breakdowns(rows, side):
+    # Exact contacts are preserved. Each intermediate pose is reconstructed
+    # from a staggered body score, never by interpolating detached pivots.
+    times = sorted(rows)
+    last = len(times)-1
+    def slope(i, j):
+        if i <= 0 or i >= last:
+            return 0.
+        a, b, c = times[i-1:i+2]
+        m = (rows[b][j]-rows[a][j])/(b-a)
+        n = (rows[c][j]-rows[b][j])/(c-b)
+        return 0. if m*n <= 0 else 2*m*n/(m+n)
+    def sample(i, j, f):
+        a, b = times[i:i+2]
+        pre = (.01, .06, .16, .085, .105, -.035, .14,
+               side*.07, side*.04-.062, -.05, -side*.07, -side*.04-.062, -.05,
+               .04, -.063, .01, .04, -.063, .01)[j]
+        u = f+pre*16*f*f*(1-f)*(1-f)
+        return mix(rows[a][j],rows[b][j],smooth(u)) + (b-a)*u*(1-u)*(
+            (1-u)*slope(i,j)-u*slope(i+1,j))
+    def frame(v):
+        return pose(*v[:7], v[7:10], v[10:13], v[13:16], v[16:19])
+    result = {t:frame(rows[t]) for t in times}
+    for i, t in enumerate(times[:-1]):
+        span = times[i+1]-t
+        count = max(3, min(7, round(span*42)))
+        for sub in range(1,count):
+            u = sub/count
+            result[t+span*u] = frame([sample(i,j,u) for j in range(19)])
+    return result
 
 
 def bake():
@@ -412,7 +462,7 @@ def bake():
                     rows[u] = solve(label,side,wrist,lean)
                 rows[1] = solve(finish,side,wrist,lean)
                 rider = interaction['participants'][0]
-                rider['bones'] = track(rows, anim['animation_length'])
+                rider['bones'] = track(breakdowns(rows, side), anim['animation_length'])
                 full = key+'.'+vehicle_id.replace(':','_')
                 out['animations'][full] = anim
                 out[INTERACTIONS][full] = interaction
