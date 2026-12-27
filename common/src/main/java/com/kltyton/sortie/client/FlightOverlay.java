@@ -85,19 +85,56 @@ final class FlightOverlay {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
         g.drawImage(png,x+(diameter-dx)/2,y+(diameter-dy)/2,dx,dy,null);
     }
-    static final int TITLE_TOP=476;
-    void title(GuiGraphics gui,int width,int height,float alpha,int visible){
+    static final int TITLE_X=82, TITLE_TOP=486;
+    void entryBackdrop(int x,int y,int bw,int bh){
+        var old=g.getPaint();
+        g.setPaint(new GradientPaint(x,y+bh*.5f,new Color(4,12,20,118),x+bw,y+bh*.5f,new Color(4,12,20,0)));
+        g.fillRect(Math.max(0,x),Math.max(0,y),Math.min(1280-Math.max(0,x),bw),Math.min(720-Math.max(0,y),bh));
+        g.setPaint(old);
+    }
+    void title(GuiGraphics gui,int width,int height,float fade,double revealFrames){
+        if(fade<=0||revealFrames<0)return;
+        float emblemA=(float)Math.min(1,revealFrames/4.5)*fade;
+        float headingU=(float)Math.max(0,Math.min(1,(revealFrames-2.5)/7.5));
+        float headingE=headingU*headingU*(3-2*headingU);
+        float subU=(float)Math.max(0,Math.min(1,(revealFrames-5.5)/8.0));
+        float subE=subU*subU*(3-2*subU);
+        int splitX=width*(TITLE_X+146)/1280;
+        int splitY=height*(TITLE_TOP+92)/720;
         gui.flush();RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderColor(1,1,1,alpha);
-        if(visible==2){
-            gui.enableScissor(0,0,width*262/1280,height);
+        // 1. Emblem pops cleanly with a crisp lock-in micro-scale (1.08 -> 1.00)
+        if(emblemA>0.01f){
+            float lockU=(float)Math.min(1,revealFrames/5.5);
+            float scale=1f+0.08f*(1f-lockU)*(1f-lockU);
+            float cx=width*(TITLE_X+68)/1280f, cy=height*(TITLE_TOP+68)/720f;
+            gui.enableScissor(0,0,splitX,height);
+            RenderSystem.setShaderColor(1,1,1,emblemA);
+            var pose=gui.pose();
+            pose.pushPose();
+            pose.translate(cx,cy,0);pose.scale(scale,scale,1);pose.translate(-cx,-cy,0);
             gui.blit(id,0,0,width,height,0f,0f,w,h,w,h);
+            pose.popPose();
+            gui.flush();
             gui.disableScissor();
-            gui.enableScissor(width*262/1280,0,width,height*(TITLE_TOP+89)/720);
         }
-        if(visible==1)gui.enableScissor(0,0,width*262/1280,height);
-        gui.blit(id,0,0,width,height,0f,0f,w,h,w,h);
-        if(visible<3)gui.disableScissor();
+        // 2. Main squadron title glides in cleanly from the left
+        if(headingE>0.01f){
+            int dx=Math.round(-(1f-headingE)*width*0.016f);
+            gui.enableScissor(splitX,0,width,splitY);
+            RenderSystem.setShaderColor(1,1,1,headingE*fade);
+            gui.blit(id,dx,0,width,height,0f,0f,w,h,w,h);
+            gui.flush();
+            gui.disableScissor();
+        }
+        // 3. Signature / unit caption fades in cleanly underneath
+        if(subE>0.01f){
+            int dx=Math.round(-(1f-subE)*width*0.010f);
+            gui.enableScissor(splitX,splitY,width,height);
+            RenderSystem.setShaderColor(1,1,1,subE*fade);
+            gui.blit(id,dx,0,width,height,0f,0f,w,h,w,h);
+            gui.flush();
+            gui.disableScissor();
+        }
         RenderSystem.setShaderColor(1,1,1,1);RenderSystem.disableBlend();
     }
     private int[] shading;

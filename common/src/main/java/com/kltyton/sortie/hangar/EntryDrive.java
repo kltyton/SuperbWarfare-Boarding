@@ -165,18 +165,23 @@ public final class EntryDrive {
     private void fly(Vec3 course){
         speed=Mth.clamp(pace,Math.max(0,speed-.05),speed+.035);
         double rise=Mth.clamp((altitude-ride.getY())*.115,-.36,.52);
-        // Look ahead before descending or levelling near a ridge.
-        for(int i=1;i<=5;i++){
-            var look=ride.position().add(course.scale(speed*i*3)).add(0,rise*i*3-1.2,0);
-            if(!free(look)){rise=Math.max(rise,rotor?.42:.83);break;}
+        // Look well ahead (up to ~65 blocks) so fast jets clear tall skyscrapers smoothly instead of stalling into walls.
+        double probeStep=Math.max(3.5,speed*3.2);
+        for(int i=1;i<=12;i++){
+            var look=ride.position().add(course.scale(probeStep*i)).add(0,rise*i*2.5-1.5,0);
+            if(!free(look)){
+                double urgency=i<=4?(rotor?.75:1.45):(rotor?.55:1.05);
+                rise=Math.max(rise,urgency);
+                break;
+            }
         }
-        climb=Mth.clamp(rise,climb-.055,climb+.075);
+        climb=Mth.clamp(rise,climb-.065,climb+.165);
         if(!free(ride.position().add(course.scale(speed)).add(0,climb,0))){
-            speed=0;climb=free(ride.position().add(0,.35,0))?.35:0;
+            speed=Math.max(.25,speed*.45);climb=free(ride.position().add(0,.65,0))?.65:0;
         }
         if(!rotor&&Departure.clearance(ride,5))Departure.gear(ride,true);
         float pitch=(float)-Math.toDegrees(Math.atan2(climb,Math.max(.75,speed)));
-        ride.setXRot(Mth.approachDegrees(ride.getXRot(),pitch,1.5f));
+        ride.setXRot(Mth.approachDegrees(ride.getXRot(),pitch,2.2f));
         if(Vehicles.superb(ride))Superb.trim(ride);else Limitless.trim(ride);
         Vehicles.drive(ride,speed>.01,false,false,rotor&&climb>.04,rotor&&climb<-.04);
         ride.setDeltaMovement(course.x*speed,climb,course.z*speed);

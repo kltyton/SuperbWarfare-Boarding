@@ -15,6 +15,7 @@
   "client": [
     "client.BoardingCameraMixin",
     "client.BoardingGameRendererMixin",
+    "client.BoardingSoundEngineMixin",
     "client.BoardingVehicleBakeMixin",
     "client.BoardingVehicleRendererMixin"
   ],

@@ -17,6 +17,7 @@ __pycache__/
 *.local.json
 targets/*/libs/*.jar
 .codex/
+logs/
 
 # Local soundtrack for the private test build
 /common/src/main/resources/assets/sortie/sounds/theme/shadow22.ogg

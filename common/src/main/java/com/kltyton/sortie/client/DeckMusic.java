@@ -121,6 +121,8 @@ public final class DeckMusic {
         team=true;
         mode=resolve(file,-1);
         if(mode==1)mode=-1;
+        // Let the squadron intro anthem cut clearly above loud jet engines while honoring mute.
+        if(volume>0f)volume=Math.max(volume,.95f);
         play();
     }
     boolean playOnce(){

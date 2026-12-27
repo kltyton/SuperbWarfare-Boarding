@@ -112,26 +112,55 @@ final class SquadronCard {
         }catch(IOException e){warn(e);return false;}
     }
     void title(FlightOverlay hud,int x,int y,int count,String lead){
-        if(png!=null)hud.emblem(png,x,y,132);
-        int left=x+148;
-        int size=74;
-        int width=900;
+        title(hud,x,y,count,lead,false);
+    }
+    void entryTitle(FlightOverlay hud,int x,int y,int count,String lead){
+        title(hud,x,y,count,lead,true);
+    }
+    private void title(FlightOverlay hud,int x,int y,int count,String lead,boolean cinematic){
+        int emblemSize=cinematic?136:132;
+        if(png!=null)hud.emblem(png,x,y,emblemSize);
+        int left=x+(cinematic?154:148);
+        int size=cinematic?72:74;
+        int width=cinematic?930:900;
         while(size>22&&hud.width(name,size)>width)size-=2;
         String by=expand(signature,lead,count),line=expand(caption,lead,count);
         String sub=by.isBlank()?line:line.isBlank()?by:by+"    /    "+line;
+        int ruleWidth=0;
         if(!name.isBlank()){
             String heading=hud.trim(name,size,width);
+            ruleWidth=Math.max(ruleWidth,hud.width(heading,size));
             int baseline=y+(sub.isBlank()?92:78);
-            hud.text(heading,left+1,baseline+2,size,0x8c0c1a28);
-            hud.text(heading,left,baseline,size,0xfff2f6fa);
+            if(cinematic){
+                // Crisp Ace Combat 8 layered soft shadow, zero opaque backdrop rectangle
+                hud.text(heading,left+3,baseline+4,size,0x78040d16);
+                hud.text(heading,left+1,baseline+2,size,0xb0040d16);
+                hud.text(heading,left,baseline,size,0xfff8fcff);
+            }else{
+                hud.text(heading,left+1,baseline+2,size,0x8c0c1a28);
+                hud.text(heading,left,baseline,size,0xfff2f6fa);
+            }
         }
-        int small=22;
+        int small=cinematic?20:22;
         while(small>9&&hud.width(sub,small)>width)--small;
         if(!sub.isBlank()){
             String detail=hud.trim(sub,small,width);
-            int baseline=y+(name.isBlank()?74:112);
-            hud.text(detail,left+4,baseline+2,small,0xbc0c1a28);
-            hud.text(detail,left+3,baseline,small,0xffe3edf5);
+            ruleWidth=Math.max(ruleWidth,hud.width(detail,small));
+            int baseline=y+(name.isBlank()?74:(cinematic?115:112));
+            if(cinematic){
+                if(!name.isBlank()){
+                    int bar=Math.max(180,Math.min(width,ruleWidth));
+                    hud.rect(left+1,y+90,bar,2,0x66040d16);
+                    hud.rect(left,y+89,bar,2,0xa0e4f4ff);
+                    hud.rect(left,y+89,Math.min(72,bar),2,0xf08de2ff);
+                }
+                hud.text(detail,left+4,baseline+3,small,0x88040d16);
+                hud.text(detail,left+2,baseline+1,small,0xc0040d16);
+                hud.text(detail,left+1,baseline,small,0xffeff7fd);
+            }else{
+                hud.text(detail,left+4,baseline+2,small,0xbc0c1a28);
+                hud.text(detail,left+3,baseline,small,0xffe3edf5);
+            }
         }
     }
     private static String expand(String value,String lead,int count){
