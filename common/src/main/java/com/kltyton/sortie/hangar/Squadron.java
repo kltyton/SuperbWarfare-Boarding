@@ -176,7 +176,7 @@ public final class Squadron {
         LivingEntity target,focus,threat;
         long focusUntil,threatUntil;
         Vec3 hold,lastSeen;
-        int recall,lost,quiet,delay,empty;
+        int recall,lost,quiet,delay,empty,occluded;
         float hp;
         boolean low,reportReady,breaking;
         Flight(Entity v,CompoundTag plan){
@@ -262,6 +262,17 @@ public final class Squadron {
             if(pilot!=null&&e==pilot.getLastHurtByMob()&&pilot.tickCount-pilot.getLastHurtByMobTimestamp()<100)return 4;
             return e instanceof Enemy&&(captain.distanceToSqr(e)<64*64||v.distanceToSqr(e)<36*36)?2:0;
         }
+        double score(LivingEntity candidate,ServerPlayer captain,int rank){
+            double cost=v.distanceTo(candidate)+.35*captain.distanceTo(candidate)-(target==candidate?8:0);
+            // Share ordinary contacts. A direct attack on the captain or
+            // a captain-designated target can still draw the entire team.
+            if(rank==2||rank==6)for(var ally:active.values()){
+                if(ally==this||ally.held()||ally.target!=candidate||!lead.equals(ally.lead)
+                        ||!owner.equals(ally.owner))continue;
+                cost+=rank==2?29:14;
+            }
+            return cost;
+        }
         void acquire(ServerPlayer captain){
             double best=Double.POSITIVE_INFINITY;
             LivingEntity chosen=null;
@@ -276,17 +287,21 @@ public final class Squadron {
             for(var e:candidates){
                 int r=priority(e,captain);
                 if(r==0||r<rank)continue;
-                double cost=v.distanceTo(e)+.35*captain.distanceTo(e)-(target==e?9:0);
+                double cost=score(e,captain,r);
                 if((r>rank||cost<best)&&path.visible(e.getBoundingBox().getCenter())){
                     best=cost;chosen=e;rank=r;
                 }
             }
             if(chosen==null){
-                if(target!=null&&recall==0)report(captain,7,false);
-                target=null;return;
+                if(recall>0&&priority(target,captain)>0)return;
+                if(target!=null)report(captain,7,false);
+                target=null;recall=occluded=0;return;
             }
-            if(chosen!=target)report(captain,rank>=6?5:rank==5?4:2+v.level().getRandom().nextInt(2),false);
-            target=chosen;lastSeen=target.position();recall=42;
+            if(chosen!=target){
+                occluded=0;
+                report(captain,rank>=6?5:rank==5?4:2+v.level().getRandom().nextInt(2),false);
+            }
+            target=chosen;lastSeen=target.getBoundingBox().getCenter();recall=42;
         }
         void think(MinecraftServer server){
             var captain=server.getPlayerList().getPlayer(owner);
@@ -333,11 +348,16 @@ public final class Squadron {
                     lastSeen=center;recall=42;
                     aim=center.add(target.getDeltaMovement().scale(Math.min(5,v.distanceTo(target)/14)));
                     pilot.lookAt(target,24,18);
-                    if(delay<=0&&path.clearShot(aim,target,captain)){
+                    boolean open=delay<=0&&path.clearShot(aim,target,captain);
+                    if(open)occluded=0;
+                    else if(delay<=0&&++occluded>=6)path.seekLane(aim,target,captain);
+                    if(open){
                         int result=Vehicles.superb(v)?Superb.fire(v,pilot,target,aim):Limitless.fire(v,pilot,aim);
                         if(result>0){delay=result;empty=0;}
                         else if(result<0&&++empty==30)report(captain,14,false);
                     }
+                }else if(recall>0&&lastSeen!=null&&++occluded>=6){
+                    path.seekLane(lastSeen,target,captain);
                 }
             }else {pilot.setYHeadRot(v.getYRot());pilot.setXRot(0);}
             Vec3 objective=aim!=null?aim:recall>0?lastSeen:null;

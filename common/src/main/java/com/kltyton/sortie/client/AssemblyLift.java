@@ -71,7 +71,7 @@ final class AssemblyLift {
     }
     Iterable<Mount> mounts(){return mounts.values();}
     void contacts(){
-        alongZ=high.z-low.z>high.x-low.x;
+        alongZ=high.z-low.z>high.x-low.x+.0005;
         halfSpan=(alongZ?high.z-low.z:high.x-low.x)*.29;
         center=new Vec3((low.x+high.x)*.5,low.y,(low.z+high.z)*.5);
         loadHeight=high.y-low.y;
@@ -80,13 +80,13 @@ final class AssemblyLift {
         double a=alongZ?point.z-center.z:point.x-center.x;
         double cross=alongZ?point.x-center.x:point.z-center.z;
         double h=point.y-low.y;
-        int side=a<0?0:1;
+        int side=a<-.0001?0:1;
         double x=Math.abs(a)-halfSpan;
         double distance=x*x+.34*cross*cross;
         double top=distance+2.25*(loadHeight-h)*(loadHeight-h);
         double base=distance+1.62*h*h;
-        if(top<best[side]){best[side]=top;upper[side].set(point);}
-        if(base<best[side+2]){best[side+2]=base;lower[side].set(point);}
+        if(top<best[side]-.0005){best[side]=top;upper[side].set(point);}
+        if(base<best[side+2]-.0005){best[side+2]=base;lower[side].set(point);}
     }
     // Pre-roll the next delivery during the current fit. The operator does not
     // reverse the dolly until the sling has taken the weight and cleared it.
@@ -117,7 +117,7 @@ final class AssemblyLift {
     boolean fixture(){return fixture;}
     double working(){return ease((phase-.67)/.09)*(1-ease((phase-.84)/.09));}
     Vec3 shift(){return delta;}
-    Vec3 hook(Scene s){return s.camera().add(center).add(delta).add(0,loadHeight+.16,0);}
+    Vec3 hook(Scene s){return s.camera().add(center).add(delta).add(0,loadHeight+.43,0);}
     Vec3 grip(Scene s,int i){return s.camera().add(new Vec3(upper[i])).add(delta);}
     Vec3 toe(int i){return new Vec3(lower[i]).subtract(center);}
     double overhang(Vec3 direction){
@@ -152,7 +152,7 @@ final class AssemblyLift {
             return;
         }
         Vec3 load=rail.at(phase<0?travel():1).add(rail.ahead().scale(overrun())).add(0,DECK,0);
-        double top=crane.maxHeight()-loadHeight-.79;
+        double top=crane.maxHeight()-loadHeight-1.06;
         double over=Math.min(top,Math.max(goal.y,load.y)+Math.min(1.85,.79+loadHeight*.31));
         clearance=Math.max(Math.max(goal.y,load.y)+.08,over);
         double raised=ease((phase-.169)/.167);

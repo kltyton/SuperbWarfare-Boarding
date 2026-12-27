@@ -114,15 +114,25 @@ final class SquadronCard {
     void title(FlightOverlay hud,int x,int y,int count,String lead){
         if(png!=null)hud.emblem(png,x,y,132);
         int left=x+148;
-        int size=86;
-        int width=1250-left;
+        int size=74;
+        int width=900;
         while(size>22&&hud.width(name,size)>width)size-=2;
         String by=expand(signature,lead,count),line=expand(caption,lead,count);
         String sub=by.isBlank()?line:line.isBlank()?by:by+"    /    "+line;
-        if(!name.isBlank())hud.text(hud.trim(name,size,width),left,y+(sub.isBlank()?94:82),size,0xfff2f6fa);
-        int small=17;
+        if(!name.isBlank()){
+            String heading=hud.trim(name,size,width);
+            int baseline=y+(sub.isBlank()?92:78);
+            hud.text(heading,left+1,baseline+2,size,0x8c0c1a28);
+            hud.text(heading,left,baseline,size,0xfff2f6fa);
+        }
+        int small=22;
         while(small>9&&hud.width(sub,small)>width)--small;
-        if(!sub.isBlank())hud.text(hud.trim(sub,small,width),left+3,y+(name.isBlank()?74:110),small,0xe7e3edf5);
+        if(!sub.isBlank()){
+            String detail=hud.trim(sub,small,width);
+            int baseline=y+(name.isBlank()?74:112);
+            hud.text(detail,left+4,baseline+2,small,0xbc0c1a28);
+            hud.text(detail,left+3,baseline,small,0xffe3edf5);
+        }
     }
     private static String expand(String value,String lead,int count){
         return value.replace("{pilot}",lead.toUpperCase(Locale.ROOT)).replace("{count}","0"+count)

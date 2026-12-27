@@ -141,6 +141,14 @@ public class DepartureChecks {
         enemy.setTarget(captain);
         h.assertTrue(wing.priority(enemy,captain)>=6,"no cover");
         h.assertTrue(wing.priority(other,captain)==0,"friendly target");
+        Squadron.damaged(captain,enemy);
+        h.assertTrue(wing.priority(enemy,captain)==7,"threat must override focus");
+        wing.target=enemy;wing.recall=9;
+        wing.setHold(true);
+        h.assertTrue(wing.target==null&&wing.recall==0&&wing.threat==null,"hold retained combat state");
+        wing.setHold(false);
+        Squadron.damaged(enemy,captain);
+        h.assertTrue(wing.focus==enemy&&wing.retarget,"assist did not reacquire captain's target");
         Squadron.cancel(car);
         h.assertTrue(!Squadron.assigned(car)&&!car.isVehicle()&&other.startRiding(car,true),"release did not clear seat");
         other.stopRiding();car.discard();enemy.discard();h.succeed();

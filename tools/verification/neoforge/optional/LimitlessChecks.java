@@ -24,6 +24,16 @@ public class LimitlessChecks {
     var w=h.getLevel();
     var item=net.minecraft.core.registries.BuiltInRegistries.ITEM.stream()
        .filter(i->i instanceof org.ywzj.vehicle.item.VehicleSpawnItem).findFirst().orElseThrow();
+    var prints=Workshop.list(w).stream().filter(Workshop.Order::printing).toList();
+    h.assertTrue(!prints.isEmpty(),"missing native print orders");
+    for(var order:prints){
+       var output=order.output();
+       var id=net.minecraft.resources.ResourceLocation.tryParse(order.vehicle());
+       var nativeStack=((org.ywzj.vehicle.item.VehicleSpawnItem)item).createInstance(id);
+       h.assertTrue(output.getHoverName().equals(nativeStack.getHoverName()),"print name "+id+" / "+output.getHoverName());
+       h.assertTrue(Vehicles.box(output).equals(Vehicles.box(nativeStack)),"print identity "+id);
+    }
+    System.out.println("Native print names and identities: "+prints.size());
     int count=0;
     for(String type:"ah64d ah_6 assault_boat atv_coyoto atv_mrzr4 bgm_71_tow cssa5 dump_truck hiace htf5980 j10c j36 lav150 lav_ad m1a2 motorcycle quadcopter rafale z10 ztl11 ztz99a".split(" ")){
        String key="ywzj_vehicle:"+type;

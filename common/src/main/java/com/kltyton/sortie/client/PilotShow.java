@@ -17,6 +17,8 @@ final class PilotShow {
     private int clock;
     private float oldYaw,yaw,approachYaw;
     private double oldMotion;
+    private float oldNeck,neck;
+    private CrewGaze gaze=new CrewGaze();
     private double stride,advance,motion,arc,oldArc,turning,oldTurning;
     void reset(){previous=at=start=goal=null;subject=null;advance=oldMotion=motion=stride=arc=oldArc=turning=oldTurning=0;}
     private static double ease(double u){u=Mth.clamp(u,0,1);return u*u*(3-2*u);}
@@ -58,6 +60,7 @@ final class PilotShow {
         if(subject!=v||leader!=(lastLeader)){
             boolean introduction=subject==null||leader!=lastLeader;
             lastLeader=leader;subject=v;station(v,leader?0:seat);
+            if(introduction)gaze=new CrewGaze();
             if(goal==null){at=null;return;}
             if(introduction||at==null||VehicleGeometry.bounds(v,v.position()).inflate(.42).contains(at)){
                 at=introduction?start:goal;
@@ -93,6 +96,20 @@ final class PilotShow {
             float wanted=advance>.021?bearing(to):bearing(v.position().subtract(at));
             yaw+=Mth.clamp(Mth.wrapDegrees(wanted-yaw),-8,8);
         }
+        // Lead the shoulders by a few ticks on the very same signed arc.
+        // A separate shortest path from the eyes can flip at the rear meridian.
+        double aim;
+        if(clock<=82){
+            float settle=approachYaw+Mth.wrapDegrees(front-approachYaw);
+            float target=settle+Mth.wrapDegrees(bearing(v.position().subtract(goal))-settle);
+            double look=ease((clock-(leader?39:45))/(leader?32.:28.));
+            double eyes=approachYaw+ease((clock-11)/21.)*(settle-approachYaw);
+            aim=eyes+look*(target-settle)-yaw;
+        }else aim=Mth.wrapDegrees(bearing(v.position().subtract(at))-yaw);
+        oldNeck=neck;
+        gaze.update(clock,Mth.clamp(aim,-29,29),0);
+        neck=gaze.yaw();
+        if(clock<=1)oldNeck=neck;
         stride+=advance*Math.PI/.575;
         oldArc=arc;oldTurning=turning;
         double delta=Math.abs(yaw-oldYaw);
@@ -118,16 +135,21 @@ final class PilotShow {
         double time=clock-1+t;
         double pace=Mth.lerp(t,oldMotion,motion);
         double turn=ease((time-(leader?39:45))/28);
-        float face=bearing(v.position().subtract(feet));
-        float gaze=subject.getYRot()+(float)turn*Mth.wrapDegrees(face-subject.getYRot());
-        float neck=Mth.clamp(Mth.wrapDegrees(gaze-body),-35,35);
+        float look=Mth.lerp(t,oldNeck,neck);
         if(leader)seat=0;
         double gesture=leader?ease((time-22)/11)*(1-ease((time-38)/11))
                 :ease((time-22-seat*2)/9)*(1-ease((time-39-seat*2)/11));
-        double pitch=-4*turn+Math.sin((time-seat*2)*.21)*gesture*(leader?5:pilot.slim()?4:2);
+        // Glance at the helmet as the load moves onto the forearm,
+        // make eye contact, then settle on the cockpit instead of the floor.
+        double check=ease((time-4)/10)*(1-ease((time-17)/9));
+        double range=Math.max(2,feet.distanceTo(v.position()));
+        double height=VehicleGeometry.profile(v).height();
+        double tilt=Math.toDegrees(Math.atan2(1.56-height*.59,range));
+        double pitch=Mth.clamp(tilt,-17,14)*turn+11.7*check
+                +Math.sin((time-seat*2)*.21)*gesture*(leader?2.7:pilot.slim()?2.2:1.4);
         int light=LevelRenderer.getLightColor(v.level(),BlockPos.containing(feet.add(0,1,0)));
         double roll=Math.sin(Math.toRadians(Mth.lerp(t,oldArc,arc)*4));
         double pivot=roll*Math.abs(roll)*Mth.lerp(t,oldTurning,turning)*(1-pace);
-        CrewRig.pilot(scene,feet,body,neck,pitch,seat,pilot,time,stride-advance*(1-t)*Math.PI/.575,pace,gesture,pivot,light);
+        CrewRig.pilot(scene,feet,body,look,pitch,seat,pilot,time,stride-advance*(1-t)*Math.PI/.575,pace,gesture,pivot,light);
     }
 }

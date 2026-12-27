@@ -66,6 +66,12 @@ public final class AssemblyParts {
         }
         return preview;
     }
+    // Only substitute the partitioned window subtree in the native translucent
+    // pass. Door glass and all other models keep their own native draw calls.
+    public static BakedModelInstance glazing(BakedModelInstance mesh,int index){
+        if(active==null||!active.splitWindows||inverse!=null||preview==null||mesh!=original&&mesh!=preview)return null;
+        return "window".equals(mesh.getBone(index).name())?preview:null;
+    }
     public static boolean inProgress(){return preview!=null;}
     // The upstream renderer submits detachable and special pieces outside
     // the hull mesh. Carry them on their parent assembly in that pass too.
@@ -99,7 +105,7 @@ public final class AssemblyParts {
         private final Map<String,String> parents=new HashMap<>();
         private AssemblyLift trim;
         private AssemblyRecipe line;
-        private boolean routed;
+        private boolean routed,splitWindows;
         private final Matrix4f worldToRender=new Matrix4f();
         private final List<Piece> pieces=new ArrayList<>();
         private final List<AssemblyLift> stages=new ArrayList<>();
@@ -131,6 +137,7 @@ public final class AssemblyParts {
                 if(raw.has("cubes")){
                     var cubes=raw.remove("cubes").getAsJsonArray();
                     raw.add("cubes",new JsonArray());
+                    if(parent.equals("window")&&cubes.size()==4&&line.cut(parent,0,4,tag,0,0,0)==13)splitWindows=true;
                     for(int k=0;k<cubes.size();k++){
                         var cube=bone.getCubes()[k];
                         int step=bounds.phase(line,parent,k,cubes.size(),tag,cube.getOrigin(),cube.getSize());
@@ -187,6 +194,9 @@ public final class AssemblyParts {
                 to.x=from.x;to.y=from.y;to.z=from.z;
                 to.xScale=from.xScale;to.yScale=from.yScale;to.zScale=from.zScale;
             }
+            // The host may leave the transparent root hidden between passes.
+            // Include it in measurement before renderToBuffer hides it again.
+            if(splitWindows)work.getBone("window").visible=true;
             // No visibility keyframes. Every staged triangle has one continuous
             // path from its carrier to the original assembly transform.
             for(var part:pieces)part.state.visible=true;

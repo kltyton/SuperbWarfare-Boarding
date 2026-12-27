@@ -82,6 +82,17 @@ final class Limitless {
         c.forward=f;c.backward=false;c.left=l;c.right=r;c.up=u;c.down=d;
         if(f&&!v.isEngineOn())v.toggleEngine(true);
     }
+    static ItemStack printed(ItemStack recipe){
+        if(recipe.getItem() instanceof VehicleSpawnItem item){
+            String key=Platform.payload(recipe).getString(ICustomVehicle.TAG_VEHICLE_ID);
+            if(known(key)){
+                var spawn=item.createInstance(ResourceLocation.tryParse(key));
+                AssemblyRecipes.applyRecipe(spawn,recipe);
+                return spawn;
+            }
+        }
+        return recipe.copy();
+    }
     static CompoundTag fromSpawn(ItemStack item) {
         var box=new CompoundTag();
         if(item.getItem() instanceof VehicleSpawnItem){

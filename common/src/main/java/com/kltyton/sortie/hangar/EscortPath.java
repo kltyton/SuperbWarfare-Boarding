@@ -22,7 +22,8 @@ final class EscortPath {
     private int bias,avoid,blocked;
     private final EscortPursuit pursuit=new EscortPursuit();
     private Vec3 commandedAt,requested;
-    private int retry,constrained;
+    private int retry,constrained,reverse,flankTicks;
+    private Vec3 flank,flankTarget;
     private boolean rallying;
     private float formationPitch=Float.NaN;
     private double cruise,climbRate;
@@ -37,7 +38,7 @@ final class EscortPath {
     void reset(){
         pursuit.reset();commandedAt=requested=null;
         threshold=null;launched=diverted=rallying=settled=false;
-        retry=constrained=avoid=blocked=0;
+        retry=constrained=avoid=blocked=reverse=flankTicks=0;flank=flankTarget=null;
     }
     private double radius(Entity lead){
         var chief=VehicleGeometry.profile(lead);
@@ -69,7 +70,9 @@ final class EscortPath {
     }
     boolean visible(Vec3 to){return visible(eyes(),to);}
     boolean clearShot(Vec3 aim,LivingEntity target,ServerPlayer captain){
-        var origin=eyes();
+        return clearShot(eyes(),aim,target,captain);
+    }
+    private boolean clearShot(Vec3 origin,Vec3 aim,LivingEntity target,ServerPlayer captain){
         if(origin.distanceToSqr(aim)<36||!visible(origin,aim))return false;
         // Refuse fire through the convoy or into a group of bystanders.
         for(var unit:v.level().getEntities(v,new AABB(origin,aim).inflate(5),e->e!=target&&e.getRootVehicle()!=v
@@ -79,6 +82,22 @@ final class EscortPath {
             if(hull.inflate(1.1).clip(origin,aim).isPresent()||hull.distanceToSqr(aim)<16)return false;
         }
         return true;
+    }
+    // Stay with the team. When a friendly blocks the barrel, find
+    // cover on our own side of the road with a clear firing lane.
+    void seekLane(Vec3 aim,LivingEntity target,ServerPlayer captain){
+        if(air||flankTicks>0||captain.getVehicle()==null||captain.getVehicle().getDeltaMovement().horizontalDistance()>.19)return;
+        flankTicks=14;
+        Vec3 line=aim.subtract(eyes()).multiply(1,0,1);
+        if(line.lengthSqr()<49||line.lengthSqr()>55*55)return;
+        Vec3 across=new Vec3(line.z,0,-line.x).normalize().scale(bay==1?-1:1);
+        for(int side:new int[]{1,-1})for(int step:new int[]{4,8,12}){
+            var delta=across.scale(side*step).subtract(line.normalize().scale(step*.18));
+            var at=v.position().add(delta);
+            if(at.distanceToSqr(captain.position())>30*30||!free(delta,false)
+                    ||!clearShot(eyes().add(delta),aim,target,captain))continue;
+            flank=at;flankTarget=aim;flankTicks=36;return;
+        }
     }
     void station(Vec3 at){
         formationPitch=Float.NaN;
@@ -102,9 +121,7 @@ final class EscortPath {
             if(!launched&&target==null){stop();return;}
         }
         var speed=pursuit.observe(lead.position(),lead.getDeltaMovement());
-        var heading=Vec3.directionFromRotation(0,lead.getYRot());
-        if(speed.horizontalDistanceSqr()>.16&&speed.dot(heading)>.12)
-            heading=speed.multiply(1,0,1).normalize();
+        var heading=pursuit.course(Vec3.directionFromRotation(0,lead.getYRot()),air);
         var right=new Vec3(heading.z,0,-heading.x);
         var span=VehicleGeometry.profile(lead);
         boolean flying=air&&(airborne(lead)||airborne(v)||lead.getY()-v.getY()>3.5);
@@ -136,7 +153,8 @@ final class EscortPath {
         Vec3 point=station.add(speed.scale(flying?7:3));
         if(!flying&&!air){
             if(constrained>0)constrained--;
-            if(blocked>4||!free(station.subtract(v.position()),false))constrained=24;
+            if(blocked>4||!free(station.subtract(v.position()),false)
+                    ||speed.horizontalDistance()>.24&&pursuit.bend()>.042)constrained=24;
             if(constrained>0||rallying){
                 double spacing=(span.halfLength()+size.halfLength()+2.5)*bay;
                 Vec3 road=pursuit.trail(spacing,v.position());
@@ -145,7 +163,11 @@ final class EscortPath {
                 else if(constrained>0)point=lead.position().subtract(heading.scale(spacing));
             }
         }
+        if(flankTicks>0)flankTicks--;
+        if(flankTicks==0||retreat||target==null||speed.horizontalDistance()>.22
+                ||flankTarget!=null&&target.distanceToSqr(flankTarget)>49)flank=null;
         if(retreat)point=point.subtract(heading.scale(8));
+        else if(flank!=null)point=flank;
         else if(target!=null){
             double gap=target.subtract(v.position()).horizontalDistance();
             double stand=flying?22:boat?27:23;
@@ -166,8 +188,7 @@ final class EscortPath {
             double pace=Math.max(.42,speed.horizontalDistance());
             Vec3 error=station.subtract(v.position());
             if(airborne(lead)&&airborne(v)){
-                // A slow aircraft can sink with its nose level. Match attitude independently of climb rate.
-                formationPitch=Mth.clamp(lead.getXRot()+(float)Mth.clamp(-error.y*.8,-9,9),-78,78);
+                formationPitch=pursuit.pitch(lead.getXRot(),error.y);
             }
             double along=error.dot(heading);
             Vec3 intercept=heading.scale(Math.max(14,pace*12))
@@ -199,17 +220,33 @@ final class EscortPath {
         double goal=EscortPursuit.speed(pace,gap,rudder,flying,rotor,boat,air&&!rotor);
         double desiredRise=flying?Mth.clamp(delta.y*.081,-2.4,2.7):0;
         double rise=flying?Mth.clamp(desiredRise,climbRate-.058,climbRate+.058):0;
-        double probe=Math.min(4,Math.max(1.1,cruise*5));
+        double probe=Math.min(flying?13:5,Math.max(1.1,cruise*(flying?2.6:5)));
+        if(!flying&&!boat&&!air&&reverse>0){
+            reverse--;
+            var back=Vec3.directionFromRotation(0,yaw).scale(-.16);
+            if(clearMove(back,false)){
+                v.setYRot(yaw-bias*limit*.58f);
+                if(!free(back,false))v.setYRot(yaw);
+                compensate(false);
+                Vehicles.drive(v,false,false,false,false,false);
+                v.setDeltaMovement(back.x,v.getDeltaMovement().y,back.z);
+                commandedAt=v.position();requested=back;cruise=0;
+                if(!rolling){Departure.motion(v,true);rolling=true;}
+                return;
+            }
+            reverse=0;
+        }
         if(avoid>0)avoid--;
         float turn=Mth.clamp(rudder,-limit,limit);
         Vec3 dir=Vec3.directionFromRotation(0,yaw+turn);
         v.setYRot(yaw+turn);
-        if(!free(dir.scale(probe).add(0,rise*3,0),flying)){
-            if(flying&&free(dir.scale(probe).add(0,1.25,0),true))rise=.4;
+        if(!clearMove(dir.scale(probe).add(0,rise*2.6,0),flying)){
+            if(flying&&clearMove(dir.scale(probe).add(0,1.25,0),true))rise=Math.max(.48,rise);
             else {
                 if(avoid==0){
-                    bias=sideClear(yaw,-1,probe,flying)?-1:1;
-                    if(!sideClear(yaw,bias,probe,flying)&&blocked>16)bias=-bias;
+                    int preferred=rudder<0?-1:1;
+                    if(blocked>=16)preferred=-bias;
+                    bias=sideClear(yaw,preferred,probe,flying)?preferred:-preferred;
                     avoid=16;
                 }
                 turn=limit*bias;
@@ -219,6 +256,9 @@ final class EscortPath {
                 if(!free(dir.scale(Math.min(probe,.8)),flying))goal=0;
                 else goal=Math.min(.13,goal);
                 diverted=++blocked==12;
+                if(!air&&!boat&&blocked>=12&&goal==0&&free(dir.scale(-.78),false)){
+                    reverse=10;blocked=0;avoid=22;
+                }
             }
         }else blocked=0;
         cruise=Mth.clamp(goal,Math.max(0,cruise-.06),cruise+(flying?.089:boat?.034:.043));
@@ -255,7 +295,7 @@ final class EscortPath {
         return free(Vec3.directionFromRotation(0,yaw+sign*44).scale(range),flying);
     }
     private boolean clearMove(Vec3 step,boolean flying){
-        int slices=Math.max(1,(int)Math.ceil(step.length()/Math.max(.85,size.halfLength())));
+        int slices=Math.max(1,(int)Math.ceil(step.length()/Math.max(.7,Math.min(1.55,size.halfWidth()*1.35))));
         for(int i=1;i<=slices;i++)if(!free(step.scale(i/(double)slices),flying))return false;
         return true;
     }

@@ -91,30 +91,37 @@ final class AssemblyCrane {
         bar(s,lock.add(0,-.21,0),lock.add(0,-.075,0),.068,Blocks.IRON_BLOCK,light);
         Vec3 cross=lock.add(0,-.23,0);
         double spread=pick==null?0:current.clamp();
-        if(pick!=null&&current.fixture()&&spread>.001){
-            for(var mount:current.mounts()){
-                if(!mount.min.isFinite())continue;
-                Vec3 point=current.clampPoint(s,mount);
-                Vec3 arm=cross.lerp(new Vec3(point.x,cross.y,point.z),spread);
-                Vec3 shoe=arm.lerp(point,spread);
-                bar(s,cross,arm,.067,Blocks.GRAY_CONCRETE,light);
-                bar(s,arm,shoe,.036,Blocks.YELLOW_TERRACOTTA,light);
-                bar(s,shoe,shoe.add(0,.085,0),.104,Blocks.BLACK_CONCRETE,light);
+        // One continuous spreader, with short lateral outriggers. Radial bars
+        // sharing a start point used to overlap and fight for the same depth.
+        var targets=new java.util.ArrayList<Vec3>();
+        if(pick!=null&&spread>.0001){
+            if(current.fixture()){
+                for(var mount:current.mounts())if(mount.min.isFinite())targets.add(current.clampPoint(s,mount));
+            }else{
+                targets.add(current.grip(s,0));targets.add(current.grip(s,1));
             }
-        }else for(int k=0;k<2;k++){
-            Vec3 stow=cross.add(axis.scale(k==0?-.26:.26));
-            Vec3 point=pick==null?stow:current.grip(s,k);
-            Vec3 arm=stow.lerp(new Vec3(point.x,cross.y,point.z),spread);
-            Vec3 claw=arm.lerp(point,spread);
-            bar(s,cross,arm,.083,Blocks.GRAY_CONCRETE,light);
-            bar(s,arm,claw,.064,Blocks.YELLOW_TERRACOTTA,light);
-            bar(s,claw,claw.add(0,.092,0),.111,Blocks.BLACK_CONCRETE,light);
-            if(spread>.95)bar(s,claw.add(0,.056,0),claw.add(0,.08,0),.117,Blocks.ORANGE_CONCRETE,light);
+        }
+        double back=-.245,front=.245;
+        for(Vec3 point:targets){
+            double offset=point.subtract(cross).dot(forward)*spread;
+            back=Math.min(back,offset-.04);front=Math.max(front,offset+.04);
+        }
+        bar(s,cross.add(forward.scale(back)),cross.add(forward.scale(front)),.107,Blocks.GRAY_CONCRETE,light);
+        for(Vec3 point:targets){
+            Vec3 arm=cross.lerp(new Vec3(point.x,cross.y,point.z),spread);
+            Vec3 base=cross.add(forward.scale(arm.subtract(cross).dot(forward)));
+            Vec3 shoe=arm.lerp(point,spread);
+            bar(s,base,arm,.071*spread,Blocks.IRON_BLOCK,light);
+            bar(s,arm,shoe,.044*spread,Blocks.YELLOW_TERRACOTTA,light);
+            bar(s,shoe,shoe.add(0,.079*spread,0),.113*spread,Blocks.BLACK_CONCRETE,light);
         }
     }
     static void bar(Scene s,Vec3 a,Vec3 b,double width,Block block,int light){
         Vec3 delta=b.subtract(a),r=a.lerp(b,.5).subtract(s.camera());
-        if(delta.lengthSqr()<.000001)return;
+        if(delta.lengthSqr()<.000001||width<.001)return;
+        // The ends of a beam are interchangeable. Never ask rotationTo to
+        // resolve a near-180-degree rotation for a vertical sling.
+        if(delta.y<-.00001)delta=delta.scale(-1);
         var p=s.pose();
         p.pushPose();p.translate(r.x,r.y,r.z);
         p.mulPose(new Quaternionf().rotationTo(new Vector3f(0,1,0),delta.toVector3f().normalize()));

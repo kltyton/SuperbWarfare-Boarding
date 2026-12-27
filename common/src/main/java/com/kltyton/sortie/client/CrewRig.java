@@ -190,27 +190,51 @@ final class CrewRig {
         Boot left=Boot.step(-1,rest,stride,walking,Math.max(0,-pivot),0);
         Boot right=Boot.step(1,rest,stride,walking,Math.max(0,pivot),0);
         double hip=Math.max(left.sole(),right.sole());
-        double lean=rad((slim?1.5:2.6)+walking*3+breath*.48);
+        double settle=beat(time,26,34,38,49);
+        double nod=beat(time,32+seat,36+seat,37+seat,43+seat);
+        double shift=(1-walking)*Math.sin(time*.039+seat*1.73);
+        double lean=rad((slim?1.5:2.6)+walking*3+breath*.48+settle*1.65+gesture*(lead?1.4:.8));
         double shoulder=hip+10*Math.cos(lean),chest=10*Math.sin(lean);
         double grip=slim?5.55:6.13,hold=(seat==3?1.5:0)+.34*step*walking;
-        double cradle=Math.sin(time*.11+seat)*.18+walking*.3;
+        double cradle=Math.sin(time*.11+seat)*.18+walking*.3+settle*.53;
+        hold+=settle*(lead?1.34:.76)+gesture*.36+shift*.12;
         p.pushPose();
         try{
             p.translate(rel.x,rel.y,rel.z);p.mulPose(Axis.YP.rotationDegrees(-yaw));p.scale(.0625f,-.0625f,-.0625f);
-            rig.transfer=.47*Math.cos(stride)*walking-.24*carry*(1-walking)-.61*pivot;
+            rig.transfer=.47*Math.cos(stride)*walking-.24*carry*(1-walking)-.61*pivot+.28*shift-.34*carry*gesture;
             double swing=Math.sin(stride-.38);
-            double counter=carry*(lead?4.8:3.4)*(1-walking);
-            rig.spine(hip,lean,rad(counter-5.4*walking*swing-turn*.21),
+            double counter=carry*((lead?4.8:3.4)*(1-walking)-gesture*(lead?5.3:7.1)+shift);
+            rig.spine(hip,lean,rad(counter-5.4*walking*swing+turn*.21),
                     rad(carry*(1.45+gesture*1.12)+1.93*walking*Math.cos(stride-.16)),
-                    turn,gaze+breath*.83);
+                    -turn+shift*1.32,gaze+breath*.83+nod*(slim?5.3:3.7));
             for(int side:new int[]{-1,1}){
                 rig.leg(side,hip,side<0?left:right,0);
                 double x=side*grip,y=shoulder-9.71,z=chest+.9+side*swing*4.2*walking;
                 if(side==carry&&!gear.isEmpty()){
                     x=side*(lead?8.35:grip-.55);y=(lead?13.95:15.6)+hold+breath*.15;z=(lead?4.65:7.55)+cradle;
                 }else if(side!=carry){
-                    x+=side*gesture*(seat==3?2:.55);y+=gesture*(lead?8.4:seat==1?10:6.5);
-                    z+=gesture*(seat==1?5.2:7.6);
+                    // Open hand to the other pilots, touch the headset,
+                    // check the strap, or indicate the selected vehicle.
+                    double follow=beat(time,34,41,44,52);
+                    double tx=switch(seat){
+                        case 0 -> side*(9.8+follow*1.65);
+                        case 1 -> side*4.92;
+                        case 2 -> -1.36;
+                        default -> side*(8.84+follow*1.34);
+                    };
+                    double ty=switch(seat){
+                        case 0 -> 18.82-1.32*follow;
+                        case 1 -> 25.63;
+                        case 2 -> 18.32+nod;
+                        default -> 20.45-2.4*follow;
+                    };
+                    double tz=switch(seat){
+                        case 0 -> 8.41;
+                        case 1 -> 3.35;
+                        case 2 -> 8.47;
+                        default -> 9.86;
+                    };
+                    x=mix(x,tx,gesture);y=mix(y,ty,gesture);z=mix(z,tz,gesture);
                 }
                 rig.arm(side,x,y,z);
             }
@@ -288,7 +312,8 @@ final class CrewRig {
             case "weld" -> -5.8+seam(time)*1.4;
             case "rail" -> 6.2-5*beat;
             case "inspect","clipboard" -> 7.2*reading-2.3*acknowledge;
-            case "marshall","direct" -> -6.74*release;
+            case "marshall" -> -6.74*release;
+            case "direct" -> 4.2*scan-6.1*beat;
             case "patrol" -> 6*radio-8*point;
             default -> scan*1.42;
         };
@@ -346,11 +371,22 @@ final class CrewRig {
                     // Grips at two different heights on the near inclined rail.
                     double salute=side<0?beat:0;
                     x=mix(2.12+side*1.48,-4.28,salute);
-                    y=mix(side<0?20.15:14.23,25.4,salute);
+                    double grip=beat(time,7,15,23,34)*(side<0?1:-.38);
+                    y=mix((side<0?20.15:14.23)+grip*1.8,25.4,salute);
                     z=mix(9.36,4.42,salute);
                 }
                 case "direct" -> {
-                    if(side<0){x=-7.1-signal*1.8;y=18+signal*8.3;z=5.1-signal*2;}
+                    double invite=beat(time,2,10,21,36);
+                    if(side<0){
+                        x=mix(-6.4-2.84*invite,-4.4,beat);
+                        y=mix(12.95+6.27*invite,25.13,beat);
+                        z=mix(2.85+6.16*invite,4.29,beat);
+                    }else{
+                        double clear=beat(time,15,27,37,51)*(1-beat);
+                        x=6.1+5.1*clear;
+                        y=13.3+5.8*clear+.39*scan;
+                        z=3.96+3.88*clear;
+                    }
                 }
                 case "marshall" -> {
                     // Straight ahead, hold, then sweep one arm out to release.

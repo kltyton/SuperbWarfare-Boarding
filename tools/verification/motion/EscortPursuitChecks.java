@@ -40,6 +40,20 @@ public final class EscortPursuitChecks {
                 if(tick>165)check(lead-follow<15&&lead-follow>4,"catch-up or unsafe overrun at "+tick);
             }
         }
+        path.reset();
+        path.observe(Vec3.ZERO,new Vec3(0,0,1));
+        Vec3 old=path.course(new Vec3(0,0,1),true);
+        for(int i=1;i<=70;i++){
+            path.observe(new Vec3(i,0,0),new Vec3(1,0,0));
+            Vec3 current=path.course(new Vec3(1,0,0),true);
+            check(old.dot(current)>.946&&Math.abs(current.length()-1)<1e-5,"formation snapped during a turn");
+            old=current;
+        }
+        check(old.x>.999&&path.bend()<.001,"failed to reacquire heading");
+        check(Math.abs(path.pitch(83,0))<=8,"following a stale nose-down angle");
+        path.reset();
+        path.observe(Vec3.ZERO,new Vec3(0,1,1));
+        check(Math.abs(path.pitch(-48,0)+48)<.01&&path.pitch(-48,4)<-48,"missed climbing turn");
         check(EscortPursuit.speed(2.4,15,0,true,false,false,false)>2,"jet formation");
         check(EscortPursuit.speed(.9,0,0,false,false,false,false)==0,"no overshoot at rest");
         System.out.println("OK pursuit: corner, spacing, hold/resume, stall, moving convoy, road, water, jet");

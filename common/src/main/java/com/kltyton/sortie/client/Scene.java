@@ -44,6 +44,13 @@ public record Scene(PoseStack pose,MultiBufferSource source,Vec3 camera,float de
         }
         double elapsed=Math.min(1.5,Math.max(0,time-person.time));person.time=time;
         Vec3 away=goal.subtract(person.pos);
+        // Walk round the nose when a smaller preview moves a workbench
+        // behind the portrait camera. Keep the centre aisle open for pilots.
+        Vec3 local=person.pos.subtract(v.position()).yRot((float)Math.toRadians(v.getYRot()));
+        if(local.z>1.45&&Math.abs(local.x)>3.25&&away.yRot((float)Math.toRadians(v.getYRot())).z< -1.9){
+            Vec3 lane=GroundCrew.at(v,local.x,0,Math.max(.85,local.z-2));
+            if(PilotShow.support(v,lane)!=null)away=lane.subtract(person.pos);
+        }
         double distance=away.length();
         boolean moving=distance>.045;
         float desired=moving?(float)Math.toDegrees(Math.atan2(-away.x,away.z)):heading;

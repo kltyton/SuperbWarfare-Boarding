@@ -102,14 +102,21 @@ final class AssemblyTransport {
                     continue;
                 }
                 if(step.fixture()){
+                    Vec3 root=center.add(0,.39,0);
+                    double min=-.18,max=.18;
+                    for(var mount:step.mounts())if(mount.min.isFinite()){
+                        double along=(step.overrun()+step.mountOffset(mount).dot(rail.ahead))*step.support();
+                        min=Math.min(min,along);max=Math.max(max,along);
+                    }
+                    AssemblyCrane.bar(s,root.add(rail.ahead.scale(min)),root.add(rail.ahead.scale(max)),.084,Blocks.GRAY_CONCRETE,light);
                     for(var mount:step.mounts()){
                         if(!mount.min.isFinite())continue;
-                        Vec3 root=center.add(0,.39,0);
                         Vec3 toe=center.add(rail.ahead.scale(step.overrun())).add(step.mountOffset(mount));
                         double rise=step.support();
                         Vec3 seat=root.lerp(new Vec3(toe.x,center.y+AssemblyLift.DECK+step.under(mount),toe.z),rise);
                         Vec3 stem=new Vec3(seat.x,root.y,seat.z);
-                        AssemblyCrane.bar(s,root,stem,.085,Blocks.GRAY_CONCRETE,light);
+                        Vec3 hinge=root.add(rail.ahead.scale(stem.subtract(root).dot(rail.ahead)));
+                        AssemblyCrane.bar(s,hinge,stem,.057,Blocks.IRON_BLOCK,light);
                         AssemblyCrane.bar(s,stem,seat,.062,Blocks.YELLOW_TERRACOTTA,light);
                         AssemblyCrane.bar(s,seat.add(0,-.046,0),seat,.16*rise,Blocks.BLACK_CONCRETE,light);
                     }

@@ -17,6 +17,9 @@ final class SquadronProfile {
         next.setProperty("caption",caption);
         next.setProperty("theme",theme);
         next.setProperty("badge",badge);
+        write(file,saved,next);
+    }
+    static void write(Path file,Properties saved,Properties next)throws IOException{
         if(next.equals(saved))return;
         Files.createDirectories(file.getParent());
         Path temp=Files.createTempFile(file.getParent(),".squad-",".tmp");

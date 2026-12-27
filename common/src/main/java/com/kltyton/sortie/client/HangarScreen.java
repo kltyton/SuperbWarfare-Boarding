@@ -108,6 +108,7 @@ public abstract class HangarScreen extends Screen {
     BayLayout layout(){return page==LAYOUT?layout:null;}
     private boolean editingSite(){return page==6||page==LAYOUT||page==ADVANCED;}
     private final CrewAssignment[] pilots={CrewAssignment.NONE,CrewAssignment.NONE,CrewAssignment.NONE,CrewAssignment.NONE};
+    private final PilotRoster roster;
     private final PilotShow cast=new PilotShow();
     private FlightOverlay dialogue;
     private String portraitLine="";
@@ -136,6 +137,7 @@ public abstract class HangarScreen extends Screen {
     protected HangarScreen(CompoundTag n){
         super(Component.translatable("block.sortie.control_center"));
         base=BlockPos.of(n.getLong("pos"));
+        roster=new PilotRoster(Minecraft.getInstance().player.getUUID());
         music=FlightClient.music(base);
         if(n.getBoolean("taxiView")){depart();return;}
         update(n);
@@ -154,8 +156,9 @@ public abstract class HangarScreen extends Screen {
         if(state==null){
             slots=n.getIntArray("slots").clone();
             for(int i=1;i<4;i++){
-                pilots[i]=CrewAssignment.read(n.getCompound("pilot"+i));
-                squad|=pilots[i].enabled();
+                var parked=CrewAssignment.read(n.getCompound("pilot"+i));
+                pilots[i]=roster.get(i,parked);
+                squad|=parked.enabled();
             }
         }else for(int i=0;i<4;i++){
             int slot=slots[i];
@@ -256,8 +259,8 @@ public abstract class HangarScreen extends Screen {
     private void single(){
         squad=false;Arrays.fill(slots,1,4,-1);standby(SOLO);
     }
-    private void fill(){
-        squad=false;Arrays.fill(slots,1,4,-1);
+    private void fill(boolean together){
+        squad=together;Arrays.fill(slots,1,4,-1);
         var bounds=new ArrayList<net.minecraft.world.phys.AABB>();
         if(instance(slots[0])!=null)bounds.add(Hangar.bounds(instance(slots[0])));
         // Prefer the same medium as the lead. Preserve stock order within
@@ -265,17 +268,19 @@ public abstract class HangarScreen extends Screen {
         String medium=kind(slots[0]);
         var candidates=new ArrayList<>(stock);
         candidates.sort(Comparator.comparing(id->!medium.equals(kind(id))));
-        for(int i=1;i<4;i++){
+        var positions=new ArrayList<>(List.of(1,2,3));
+        if(together)positions.sort(Comparator.comparing(i->!pilots[i].enabled()));
+        for(int i:positions){
             if(bays[i]==null)continue;
             for(int id:candidates)if(id>=0&&!used(id,i)){
                 var v=Vehicles.create(minecraft.level,state.getCompound("item"+id),base,bays[i]);
-                if(v==null||!VehicleGeometry.clear(v,bays[i],base,false))continue;
+                if(v==null||together&&pilots[i].enabled()&&Vehicles.seats(v)<1||!VehicleGeometry.clear(v,bays[i],base,false))continue;
                 var box=Hangar.bounds(v);
                 if(bounds.stream().anyMatch(box::intersects))continue;
                 slots[i]=id;bounds.add(box);break;
             }
         }
-        standby(MULTI);
+        standby(together?7:MULTI);
     }
     public void depart(){
         page=5;age=45;frame=0;apron=null;hits.clear();sending=false;
@@ -338,7 +343,7 @@ public abstract class HangarScreen extends Screen {
         var anchor=bays[0];
         if(apron!=null){apron.advance(frame);rig.standby(apron,frame);}
         else if((page==2||page==8)&&cast.portrait(rig,frame,playerWalk())){}
-        else rig.tick(v,page==2||page==8?0:page,Math.max(0,page==2?frame-unlockAt:page==8?frame-82:frame),
+        else rig.tick(v,page==2||page==8||page==WORKSHOP?0:page,Math.max(0,page==2?frame-unlockAt:page==8?frame-82:frame),
                 anchor==null?null:anchor.at(base),anchor==null?0:anchor.facing.toYRot());
     }
     void updateTaxiCamera(){
@@ -347,6 +352,7 @@ public abstract class HangarScreen extends Screen {
         if(vehicle!=null)rig.taxi(vehicle,frame);
     }
     @Override public void removed(){
+        if(page==8)persistMember(false);
         if(page==9&&card!=null){
             // A hovering row is only a preview. Keep the last confirmed emblem.
             if(listCursor>=0&&library==Library.BADGES)card.select(originalBadge);
@@ -364,7 +370,7 @@ public abstract class HangarScreen extends Screen {
     }
     public boolean ownsCamera(net.minecraft.world.entity.Entity e){return rig.owns(e);}
     public Entity mountedView(Entity current){return rig.mountedView(current,page==5);}
-    public double lens(){return page==LAYOUT?71:watchingAssembly()?rig.workLens:apron!=null?rig.standbyLens():page==5?48:page==1?41:presenting()||page==8&&frame<82?39:page==3?43:page==7?40:page==0?rig.selectionLens():43;}
+    public double lens(){return page==LAYOUT?71:watchingAssembly()?rig.workLens:apron!=null?rig.standbyLens():page==5?48:page==1?41:presenting()||page==8&&frame<82?39:page==3?43:page==7?40:page==0||page==WORKSHOP?rig.selectionLens():43;}
     public void notice(String key){
         if(page==5)return;
         alert=tr(key);alertUntil=age+65;dirty=true;sending=false;
@@ -411,10 +417,9 @@ public abstract class HangarScreen extends Screen {
     }
     private String kind(int i){
         if(i<0)return "";
-        String path=id(i);
-        if(path.contains("boat")||path.contains("ship"))return "BOAT";
-        return switch(path.substring(path.indexOf(':')+1)){
-            case "j10c","j36","rafale","z10","ah64d","a_10a","j_16","ac_130h","kv_16","tom_6","ju_87","ah_6","mi_28","kirov","air_sheep","happiest_ghast" -> "AIRPLANE";
+        return switch(WorkshopCatalog.category(id(i))){
+            case FIXED,ROTOR,AIRSHIP -> "AIRPLANE";
+            case BOAT -> "BOAT";
             default -> "WHEEL";
         };
     }
@@ -646,7 +651,7 @@ public abstract class HangarScreen extends Screen {
             try{
                 if(error!=null)throw new java.io.IOException(error);
                 if(listCursor>=0)closeList(true);
-                if(kind==TeamFiles.SKINS){PilotSkins.refresh();skin=PilotSkins.id(p);}
+                if(kind==TeamFiles.SKINS){PilotSkins.refresh();skin=PilotSkins.id(p);persistMember(false);}
                 else if(kind==TeamFiles.MARKS)card.refresh(p);
                 else {card.theme=p.getFileName().toString();entryTracks=music.songNames();}
                 if(page==9)persistCard();
@@ -684,7 +689,7 @@ public abstract class HangarScreen extends Screen {
     }
     private boolean selectAll;
     private void edit(int field){
-        editing=field;before=value(field);typing=true;selectAll=false;
+        editing=field;typing=true;selectAll=false;
     }
     private Choice field(int y,String key,String hint,int field){
         String text=value(field);
@@ -741,7 +746,7 @@ public abstract class HangarScreen extends Screen {
     }
     private int personnel,skin;
     private boolean slim,typing;
-    private String callsign="",before="",helmet="";
+    private String callsign="",helmet="";
     private String helmetName(String id){return id.isEmpty()?menu("none"):PilotHelmets.model(id).getHoverName().getString();}
     private CrewAssignment currentPilot(){
         if(page!=8)return pilots[actor()];
@@ -762,11 +767,18 @@ public abstract class HangarScreen extends Screen {
             if(!c.enabled())pilots[i]=new CrewAssignment(true,false,0,"","minecraft:iron_helmet");
             var target=pilots[i];
             slim=target.slim();skin=target.skin();callsign=target.name();helmet=target.helmet();
-            PilotSkins.refresh();page(8);
+            PilotSkins.refresh();page(8);persistMember(false);
         });
     }
+    private boolean persistMember(boolean clear){
+        // List hover changes the live portrait only. Never persist a preview.
+        var confirmed=clear?CrewAssignment.NONE:new CrewAssignment(true,slim,skin,callsign,helmet);
+        if(!roster.save(personnel,confirmed)){notice("crewWrite");return false;}
+        pilots[personnel]=confirmed;
+        return true;
+    }
     private void finishMember(boolean clear){
-        pilots[personnel]=clear?CrewAssignment.NONE:currentPilot();
+        if(!persistMember(clear))return;
         if(clear)slots[personnel]=-1;
         page(MEMBERS);focus=personnel-1;
     }
@@ -796,7 +808,7 @@ public abstract class HangarScreen extends Screen {
         String text=value(editing);
         if(key==GLFW.GLFW_KEY_ESCAPE||key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_KP_ENTER){
             if(page==9)persistCard();
-            else if(key==GLFW.GLFW_KEY_ESCAPE)setText(before);
+            else if(page==8)persistMember(false);
             typing=false;
         }
         else if(Screen.isSelectAll(key))selectAll=true;
@@ -821,15 +833,16 @@ public abstract class HangarScreen extends Screen {
                 option(100,menu("solo"),"solo",this::single),
                 option(128,menu("multi"),"multi",()->page(MULTI)));
             case MULTI -> List.of(
-                option(100,menu("auto"),"auto",this::fill),
+                option(100,menu("auto"),"auto",()->fill(false)),
                 option(128,menu("manual"),"manual",()->manual(1,true)));
             case 9 -> cardMenu();
             case 8 -> personnelMenu();
             case MEMBERS -> List.of(member(1),member(2),member(3));
             case 7 -> List.of(
                 option(100,menu("manageFlight"),"manageFlight",()->manual(1,true)),
-                option(128,menu("members"),"members",()->page(MEMBERS)),
-                option(156,menu("team"),"team",this::squadron));
+                option(128,menu("assignFleet"),"assignFleet",()->fill(true)),
+                option(156,menu("members"),"members",()->page(MEMBERS)),
+                option(184,menu("team"),"team",this::squadron));
             case 3 -> List.of(
                 option(100,menu("launch"),"launch",()->submit(true)),
                 option(128,menu("vehicle"),"vehicle",()->page(0)),
@@ -862,11 +875,32 @@ public abstract class HangarScreen extends Screen {
             default -> List.of();
         };
     }
+    private WorkshopCatalog catalog;
     private List<Workshop.Order> orders=List.of();
+    private void filterOrders(boolean source,int step){
+        String previous=orders.get(listCursor).recipe();
+        catalog.cycle(source,step);
+        orders=catalog.orders();
+        recipeRow=0;previewRow=-1;listScroll=0;
+        for(int i=0;i<orders.size();i++)if(orders.get(i).recipe().equals(previous)){recipeRow=i;break;}
+        hits.clear();
+        pointAtRow(recipeRow);
+    }
+    private void filterBar(int x,int width,String title,boolean source){
+        int half=width/2;
+        hud.rect(x,66,width,26,0x8020303b);
+        hud.text("<",x+6,85,14,BLUE);
+        hud.text(">",x+width-15,85,14,BLUE);
+        String line=hud.trim(title,14,width-38);
+        hud.text(line,x+(width-hud.width(line,14))/2,85,14,WHITE);
+        hits.add(new Hit(x,66,half,26,()->filterOrders(source,-1)));
+        hits.add(new Hit(x+half,66,width-half,26,()->filterOrders(source,1)));
+    }
     private int recipeRow,previewRow=-1;
     private Entity sampleVehicle;
     private void workshop(){
-        orders=Workshop.list(minecraft.level);
+        catalog=new WorkshopCatalog(Workshop.list(minecraft.level));
+        orders=catalog.orders();
         if(orders.isEmpty()){notice("recipeGone");return;}
         recipeRow=0;previewRow=-1;settings(WORKSHOP);openLibrary(Library.RECIPES);
     }
@@ -916,7 +950,7 @@ public abstract class HangarScreen extends Screen {
             PilotSkins.refresh();skinList=PilotSkins.choices();
         }else if(selected==Library.HELMETS)helmets=PilotHelmets.choices();
         else if(page==9)entryTracks=music.songNames();
-        else music.reload();
+        else if(selected==Library.MUSIC)music.reload();
         listScroll=0;
         pointAtRow(chosenRow());
         hits.clear();
@@ -942,7 +976,7 @@ public abstract class HangarScreen extends Screen {
             Network.send(Action.request(base,state.getLong("rev"),Action.TRACK,music.selectedKey()));
             TerminalAudio.waitForSync(base,music.selectedKey());return;
         }
-        if(page==9&&!persistCard())return;
+        if(page==9&&!persistCard()||page==8&&!persistMember(false))return;
         closeList(false);
     }
     private void closeList(boolean cancel){
@@ -1055,7 +1089,10 @@ public abstract class HangarScreen extends Screen {
                 float u=run.progress(minecraft.level.getGameTime(),0);
                 hud.rect(80,637,245,2,0x778f9ca4);hud.rect(80,637,(int)(245*u),2,BLUE);
                 int index=u<.28?0:u<.54?1:u<.79?2:3;
-                hud.text(tr("assembly."+index)+"   "+(int)(u*100)+"%",80,628,15,WHITE);
+                String phase=workpiece!=null&&Vehicles.key(workpiece).equals("ywzj_vehicle:hiace")
+                        ?"assembly.van."+(u<.103f?0:u>=.953f?9:1+Math.min(7,(int)((u-.103f)*8/.85f)))
+                        :"assembly."+index;
+                hud.text(tr(phase)+"   "+(int)(u*100)+"%",80,628,15,WHITE);
                 action(80,"Esc",tr("leaveWork"),this::onClose);
             }
             hud.commit();dirty=false;return;
@@ -1135,7 +1172,7 @@ public abstract class HangarScreen extends Screen {
             if(state.getBoolean("manage"))x=action(x,"B",tr("edit"),()->settings(6));
         }
         if(page!=4&&!editingSite()&&page!=8&&page!=9&&page!=WORKSHOP)x=action(x,"M",tr("music"),()->settings(4));
-        hud.text(tr("nav")+(listCursor<0&&(page==4||editingSite()||page==8||page==9)&&choices().get(focus).adjustable?"     "+tr("adjust"):""),x,682,15,MUTED);
+        hud.text(tr("nav")+(library==Library.RECIPES?"    "+tr("filter.keys"):"")+(listCursor<0&&(page==4||editingSite()||page==8||page==9)&&choices().get(focus).adjustable?"     "+tr("adjust"):""),x,682,15,MUTED);
         if(age<alertUntil){
             int span=hud.width(alert,17);
             hud.rect(628-span/2,632,span+24,28,0xda15232b);
@@ -1166,6 +1203,12 @@ public abstract class HangarScreen extends Screen {
                 hud.rect(89,y+7,2,12,ink);
                 hud.rect(92,y+10,2,9,ink);
             }
+        }
+        if(library==Library.RECIPES){
+            // Append selectors after list hits so hover indices continue to address visible rows.
+            filterBar(80,165,label("filter."+catalog.type()),false);
+            filterBar(251,194,label(catalog.source()),true);
+            hud.text(Integer.toString(count),455,85,15,BLUE);
         }
         if(page!=4){hud.briefing(library==Library.MUSIC?modeLabel(listLabel(listCursor)):listLabel(listCursor));return;}
         if(music.failed)hud.text(tr("badfile"),80,608,16,WHITE);
@@ -1307,7 +1350,7 @@ public abstract class HangarScreen extends Screen {
         if(apron!=null&&!earlyMenu&&frame<51&&key==0){earlyMenu=true;return true;}
         if(page==5&&FlightClient.KEYS[0].matchesMouse(key)){onClose();return true;}
         if(watchingAssembly()&&reveal>=0){if(key==0||FlightClient.KEYS[0].matchesMouse(key))skipAssembly();return true;}
-        if(typing){typing=false;dirty=true;if(page==9)persistCard();if(key!=0)return true;}
+        if(typing){typing=false;dirty=true;if(page==9)persistCard();else if(page==8)persistMember(false);if(key!=0)return true;}
         if(key==1&&page!=5){back();return true;}
         if(key!=0)return false;
         if(age<38){age=45;return true;}
@@ -1335,6 +1378,12 @@ public abstract class HangarScreen extends Screen {
             return false;
         }
         if(listCursor>=0){
+            if(library==Library.RECIPES){
+                switch(key){
+                    case GLFW.GLFW_KEY_LEFT,GLFW.GLFW_KEY_RIGHT -> {filterOrders(false,key==GLFW.GLFW_KEY_LEFT?-1:1);return true;}
+                    case GLFW.GLFW_KEY_Q,GLFW.GLFW_KEY_E -> {filterOrders(true,key==GLFW.GLFW_KEY_Q?-1:1);return true;}
+                }
+            }
             switch(key){
                 case GLFW.GLFW_KEY_HOME -> {pointAtRow(0);return true;}
                 case GLFW.GLFW_KEY_END -> {pointAtRow(listSize()-1);return true;}

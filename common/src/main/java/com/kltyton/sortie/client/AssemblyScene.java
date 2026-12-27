@@ -1,5 +1,7 @@
 package com.kltyton.sortie.client;
 
+import com.kltyton.sortie.hangar.Vehicles;
+
 import com.kltyton.sortie.Settings;
 import com.kltyton.sortie.hangar.*;
 import com.mojang.math.Axis;
@@ -150,8 +152,8 @@ final class AssemblyScene {
             if(big||i<2)for(int k=0;k<9;k++){
                 double x=r+.80+k*.47;
                 if(x>AISLE-.32)break;
-                Vec3 target=endStations?PilotShow.support(v,GroundCrew.at(v,side*Math.max(.49,w*.42),0,
-                        (i<2?1:-1)*(zFront+.78+k*.47))):PilotShow.support(v,GroundCrew.at(v,side*x,0,z));
+                Vec3 target=endStations?PilotShow.support(v,GroundCrew.at(v,side*Math.max(.73,w*.53),0,
+                        (i<2?1:-1)*(zFront+.87+(i%2)*.21+k*.47))):PilotShow.support(v,GroundCrew.at(v,side*x,0,z));
                 if(!passable(v,home,target,yaw,true))continue;
                 end=target;reach=x;break;
             }
@@ -341,7 +343,8 @@ final class AssemblyScene {
         var shape=VehicleGeometry.profile(v);
         double h=Math.min(shape.height()*.37,shape.halfLength()>3.5?1.3:.84);
         if(transport.supportHeight()>.14)h=Math.max(.11,transport.supportHeight()-.06);
-        double d=shape.halfLength()*.21;
+        boolean bus=Vehicles.key(v).endsWith(":hiace");
+        double d=shape.halfLength()*(bus?.49:.21);
         double supported=Math.max(.83,Math.max(transport.fitted(3),transport.fitted(4)));
         double extension=ease(progress/.072)*(1-ease((progress-supported)/Math.min(.093,.999-supported)));
         if(extension<.01)return;
@@ -356,7 +359,11 @@ final class AssemblyScene {
             s.part(Blocks.GRAY_CONCRETE,0,.062,0,.83,.124,.38,light);
             s.part(Blocks.YELLOW_TERRACOTTA,0,.29*h,0,.31,.58*h,.28,light);
             s.part(Blocks.IRON_BLOCK,0,h*.77,0,.19,h*.46,.17,light);
-            s.part(Blocks.BLACK_CONCRETE,0,h,0,.66,.125,.32,light);
+            if(bus){
+                s.part(Blocks.GRAY_CONCRETE,0,h-.077,0,1.70,.114,.22,light);
+                if(side==1)for(int edge:new int[]{-1,1})
+                    s.part(Blocks.BLACK_CONCRETE,edge*.68,h+.019,-d,.115,.085,d*3.48,light);
+            }else s.part(Blocks.BLACK_CONCRETE,0,h,0,.66,.125,.32,light);
             m.popPose();
         }
     }

@@ -85,6 +85,7 @@ final class FlightOverlay {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
         g.drawImage(png,x+(diameter-dx)/2,y+(diameter-dy)/2,dx,dy,null);
     }
+    static final int TITLE_TOP=476;
     void title(GuiGraphics gui,int width,int height,float alpha,int visible){
         gui.flush();RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();
         RenderSystem.setShaderColor(1,1,1,alpha);
@@ -92,7 +93,7 @@ final class FlightOverlay {
             gui.enableScissor(0,0,width*262/1280,height);
             gui.blit(id,0,0,width,height,0f,0f,w,h,w,h);
             gui.disableScissor();
-            gui.enableScissor(width*262/1280,0,width,height*501/720);
+            gui.enableScissor(width*262/1280,0,width,height*(TITLE_TOP+89)/720);
         }
         if(visible==1)gui.enableScissor(0,0,width*262/1280,height);
         gui.blit(id,0,0,width,height,0f,0f,w,h,w,h);

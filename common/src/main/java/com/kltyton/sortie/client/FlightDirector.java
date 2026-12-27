@@ -56,7 +56,7 @@ public final class FlightDirector {
         anthem=null;selection=null;
         if(resume&&previous!=null&&VehicleRadio.player==previous)previous.resume();
     }
-    private static final int REVEAL=38, END=159;
+    private static final int ESTABLISH=38, PASS=91, REVEAL=108, END=207;
     public record Frame(Vec3 eye,float yaw,float pitch,float roll){}
     static void roster(CompoundTag roster){
         for(int i=0;i<members.length;i++)members[i]=roster.hasUUID("unit"+i)?roster.getUUID("unit"+i):null;
@@ -115,20 +115,28 @@ public final class FlightDirector {
         Vec3 shift=r.previous.lerp(r.now,t).subtract(live);
         double fade=Show.ease((show.tick+t)/6.);
         if(show.entry)fade*=Show.ease((END-show.tick-t)/7.);
-        return shift.lengthSqr()>16?Vec3.ZERO:shift.scale(fade);
+        // Saturate the residual smoothly. A hard four-block cut used to
+        // oscillate between the corrected and uncorrected pose in a turn.
+        double residual=shift.length();
+        if(residual>2)fade*=(2+2*Math.tanh((residual-2)*.5))/residual;
+        return shift.scale(fade);
     }
     static Vec3 position(Entity e,float t){
         return new Vec3(Mth.lerp(t,e.xOld,e.getX()),Mth.lerp(t,e.yOld,e.getY()),Mth.lerp(t,e.zOld,e.getZ()));
     }
     private static final class Relative {
-        Vec3 previous,now;
+        Vec3 previous,now,rate=Vec3.ZERO;
         Relative(Vec3 initial){previous=now=initial;}
         void update(Vec3 measured){
             Vec3 error=measured.subtract(now);
-            if(error.lengthSqr()>100){previous=now=measured;return;}
+            if(error.lengthSqr()>100){previous=now=measured;rate=Vec3.ZERO;return;}
             previous=now;
-            double gain=Mth.clamp(.20+Math.max(0,error.length()-1)*.13,.20,1);
-            now=now.lerp(measured,gain);
+            // Predict relative motion, then damp packet corrections. Sampling
+            // happens once per client tick, including on multi-pass shaders.
+            Vec3 innovation=error.subtract(rate);
+            double gain=Mth.clamp(.21+Math.max(0,innovation.length()-.6)*.125,.21,.85);
+            now=now.add(rate).add(innovation.scale(gain));
+            rate=rate.scale(.86).add(innovation.scale(gain*.24));
         }
     }
     public static Frame frame(float partial){
@@ -183,22 +191,33 @@ public final class FlightDirector {
             if(entry){
                 card=new SquadronCard(false);
                 title=new FlightOverlay();title.begin();
-                card.title(title,120,412,actors.size(),MC.player.getGameProfile().getName());
+                card.title(title,120,FlightOverlay.TITLE_TOP,actors.size(),MC.player.getGameProfile().getName());
                 title.commit();
                 startSong(card.theme);
             }
             choose();
         }
+        private static final int[] FLIGHT={7,1,4,9,0,5,3,6,2,10};
+        private static final int[] ROAD={6,9,2,7,10,3,4,0,5,1};
         void choose(){
-            shot=entry?8
-                    :new int[]{0,2,4,1,3,6,5,7}[(style+take*3)%8];
-            span=entry?END:switch(shot){
-                case 1,5 -> 65;
-                case 4 -> 78;
-                case 0,3,7 -> 117;
-                default -> 91;
-            };
-            cut=tick;locked=null;boom=null;cached=null;take++;
+            if(entry){
+                // Keep the same screen direction across the two cuts.
+                shot=tick<ESTABLISH?7:tick<PASS?10:8;
+                span=shot==7?ESTABLISH:shot==10?PASS-ESTABLISH:END-PASS;
+            }else{
+                int[] sequence=air?FLIGHT:ROAD;
+                shot=sequence[(style+take)%sequence.length];
+                double travel=lead.getDeltaMovement().length();
+                if(shot==4&&travel<.085)shot=8;
+                span=switch(shot){
+                    case 1,5 -> 67;
+                    case 4 -> Mth.clamp((int)(116/Math.max(1.5,travel)),23,78);
+                    case 0,3,7 -> 108;
+                    case 9,10 -> 74;
+                    default -> 89;
+                };
+            }
+            cut=tick;locked=boom=framing=null;cached=null;take++;
         }
         void advance(){
             tick++;
@@ -217,13 +236,15 @@ public final class FlightDirector {
             int w=gui.guiWidth(),h=gui.guiHeight();
             float alpha=Mth.clamp((END-2-time)/7,0,1);
             title.title(gui,w,h,alpha,stage);
-            if(alpha>.4)card.item(gui,w,h,120,412);
+            if(alpha>.4)card.item(gui,w,h,120,FlightOverlay.TITLE_TOP);
         }
         double fov(){return switch(shot){
             case 1,5 -> 43;
             case 3 -> 37;
             case 4 -> 31;
             case 8 -> 35;
+            case 9 -> air?62:46;
+            case 10 -> 36;
             case 7 -> actors.size()==1?32:39;
             default -> 48;
         };}
@@ -258,7 +279,7 @@ public final class FlightDirector {
             double rad=bank*Mth.DEG_TO_RAD;
             Vec3 wing=right.scale(Math.cos(rad)).add(up.scale(Math.sin(rad)));
             Vec3 center=at(lead,dt),aim=center;
-            int side=(take%2==0?-1:1)*sign;
+            int side=(!entry&&take%2==0?-1:1)*sign;
             double x=0,y=0,z=0,roll=0;
             Vec3 entryEye=null;
             switch(shot){
@@ -281,10 +302,21 @@ public final class FlightDirector {
                     z=length*(-1.96-.7*glide);roll=side*(8-17*glide);
                 }
                 case 4 -> { // let the vehicle fly or drive past a fixed camera
-                    if(locked==null)locked=center.add(wing.scale(side*scale*2.66)).add(0,Math.max(1.4,height*.8),0)
-                            .add(forward.scale(Math.min(52,scale*1.47+lead.getDeltaMovement().length()*31)));
-                    if(locked.distanceToSqr(center)<scale*scale*2||locked.distanceToSqr(center)>90*90)
-                        locked=center.add(wing.scale(-side*scale*3.5)).add(0,height,0).subtract(forward.scale(scale));
+                    if(locked==null){
+                        Vec3 velocity=lead.getDeltaMovement();
+                        double pass=Math.min(51,velocity.length()*span*.49);
+                        Vec3 track=velocity.lengthSqr()>.01?velocity.normalize():forward;
+                        Vec3 across=new Vec3(track.z,0,-track.x);
+                        if(across.lengthSqr()<.02)across=right;
+                        locked=center.add(across.normalize().scale(side*scale*2.38))
+                                .add(0,aloft?-scale*.39:height*.19,0).add(track.scale(pass));
+                    }
+                    // If the driver turns toward the tripod, dolly sideways
+                    // on the same side instead of jumping across the track.
+                    double separation=locked.distanceTo(center);
+                    double give=ease((scale*2.12-separation)/(scale*1.1));
+                    Vec3 retreat=locked.subtract(center).add(right.scale(side*.001)).normalize();
+                    entryEye=locked.add(retreat.scale(give*scale*1.45));
                     aim=aim.add(forward.scale(scale*(.21-turn*.18)));
                 }
                 case 5 -> { // along the tip, looking back at the cabin
@@ -296,19 +328,45 @@ public final class FlightDirector {
                     x=side*scale*(.29+turn*1.11);z=scale*(3.45-glide*1.2);
                     y=aloft?scale*(.24-glide*.46):height*(.25-glide*.36);roll=-bank*.29;
                 }
+                case 9 -> {
+                    // Skim beneath the wing with a band of fuselage at the
+                    // top of the image. A grounded craft gets a tyre-level pass.
+                    if(aloft){
+                        Vec3 down=up.scale(-Math.cos(rad)).add(right.scale(Math.sin(rad)));
+                        double depth=Math.max(height*.63+.86,scale*.38);
+                        entryEye=center.add(down.scale(depth)).add(wing.scale(side*scale*(.20-.23*glide)))
+                                .add(forward.scale(length*(-1.28+1.35*glide)));
+                        aim=entryEye.add(forward.scale(scale*2.6)).subtract(down.scale(.36*scale));
+                        roll=-bank*.81+side*(4-8*glide);
+                    }else{
+                        x=side*(width+.74*scale);
+                        y=-height*.42;
+                        z=length*(-1.46+2.49*glide);
+                        aim=aim.add(forward.scale(length*(glide-.5)*.82)).add(0,-height*.12,0);
+                    }
+                }
+                case 10 -> {
+                    // Pass the rear quarter, cross the pilot's eye line,
+                    // then clear the nose for the wide formation portrait.
+                    double profileSlide=style%3==1?1-glide:glide;
+                    double stage=entry?glide:profileSlide;
+                    x=side*(width+scale*(1.11-.36*stage));
+                    y=height*(.43-.28*stage)+scale*(aloft?.14:.04);
+                    z=length*(-1.24+2.87*stage);
+                    aim=aim.add(forward.scale(length*(.52*stage-.055))).add(0,height*.085,0);
+                    roll=-bank*.42+side*(aloft?6-9*stage:0);
+                }
                 case 8 -> {
-                    // The crest lands on a close three-quarter portrait. The camera keeps
-                    // moving past the nose as the rest of the formation enters the frame.
-                    double reveal=ease((time-REVEAL+6)/87.);
-                    double leadIn=ease(time/(REVEAL+7.));
-                    double pull=.77*reveal+.23*glide;
+                    double reveal=ease(u/.49);
+                    double leadIn=ease(u/.29);
+                    double pull=.78+.15*reveal+.07*glide;
                     double angle=switch(style){
-                        case 0 -> 52-34*glide;
-                        case 1 -> 12+32*glide;
-                        case 2 -> 68-29*glide;
-                        case 3 -> 32+28*glide;
-                        case 4 -> 21+15*glide;
-                        default -> 54-39*glide;
+                        case 0 -> 38-32*glide;
+                        case 1 -> 25-36*glide;
+                        case 2 -> 44-26*glide;
+                        case 3 -> 18+12*glide;
+                        case 4 -> 31-40*glide;
+                        default -> 35-31*glide;
                     };
                     double elevation=switch(style){
                         case 0 -> .32-.18*glide;
@@ -354,9 +412,11 @@ public final class FlightDirector {
                         double proximity=1-ease((cross-radius*.85)/Math.max(1,radius*.85));
                         guard=Math.max(guard,(depth+radius*1.48)*proximity*weight);
                     }
-                    double d=Math.max(guard,portrait+pull*(Math.min(113,wide)-portrait));
+                    // The first title frame must already contain the outer pair.
+                    double coverage=entry?.94+.06*reveal:pull;
+                    double d=Math.max(guard,portrait+coverage*(Math.min(140,wide)-portrait));
                     Vec3 focus=center.add(middle.scale(pull));
-                    aim=focus.add(vertical.scale(-d*(.018+.047*leadIn)));
+                    aim=focus.add(vertical.scale(-d*(entry?.073+.012*leadIn:.045)));
                     Vec3 cam=focus.add(sight.scale(d));
                     if(!aloft)cam=new Vec3(cam.x,Math.max(cam.y,lead.getY()+.85),cam.z);
                     entryEye=cam;
@@ -397,11 +457,12 @@ public final class FlightDirector {
             framing=framing==null?target:framing.lerp(target,gain);
             steadyRoll+=gain*(roll-steadyRoll);
             sampled=time;
-            if(shot!=4)eye=center.add(boom);
+            eye=center.add(boom);
             aim=center.add(framing);
             if(!aloft)eye=new Vec3(eye.x,Math.max(center.y-Math.max(.43,height*.47)+.57,eye.y),eye.z);
             eye=clear(center,eye);
-            if(eye.distanceToSqr(center)<scale*scale*1.22){
+            double clearance=shot==9&&aloft?Math.max(.9,height*.48):scale*1.105;
+            if(eye.distanceToSqr(center)<clearance*clearance){
                 Vec3 high=clear(center,center.add(0,height+scale*1.4,0).subtract(forward.scale(scale*1.7)));
                 if(high.distanceToSqr(center)>eye.distanceToSqr(center))eye=high;
                 aim=center;

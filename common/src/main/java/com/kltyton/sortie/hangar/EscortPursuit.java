@@ -13,9 +13,11 @@ final class EscortPursuit {
     private double previousGap;
     private boolean closing;
     private int stationary;
+    private Vec3 course;
+    private double curvature,anticipation;
 
     void reset(){
-        track.clear();prior=velocity=checkpoint=null;closing=false;stalled=stationary=0;
+        track.clear();prior=velocity=checkpoint=course=null;curvature=anticipation=0;closing=false;stalled=stationary=0;
     }
     Vec3 observe(Vec3 center,Vec3 fallback){
         Vec3 measured=prior==null?fallback:center.subtract(prior);
@@ -31,6 +33,36 @@ final class EscortPursuit {
         if(stationary>=2)velocity=velocity.multiply(0,1,0);
         return velocity;
     }
+    // Follow the direction of travel without snapping to raw yaw at
+    // walking speed. Predict the turn of a moving formation, not just
+    // the translation of its centre.
+    Vec3 course(Vec3 facing,boolean flight){
+        double pace=velocity==null?0:velocity.horizontalDistance();
+        Vec3 observed=pace>.06&&velocity.dot(facing)>.03
+                ?velocity.multiply(1,0,1).normalize():facing;
+        if(course==null)course=observed;
+        double angle=Math.atan2(course.z*observed.x-course.x*observed.z,course.dot(observed));
+        double change=Mth.clamp(angle*(flight?.49:.57),-.14,.14);
+        course=rotate(course,change);
+        curvature=curvature*.65+change*.35;
+        // Bound the combined turn, including the first prediction and its
+        // release when crossing taxi speed in either direction.
+        double target=flight?Mth.clamp(curvature*5,-.32,.32)*Mth.clamp((pace-.16)/.36,0,1):0;
+        anticipation+=Mth.clamp(target-anticipation,-.065,.065);
+        return rotate(course,anticipation);
+    }
+    private static Vec3 rotate(Vec3 dir,double a){
+        double c=Math.cos(a),s=Math.sin(a);
+        return new Vec3(dir.x*c+dir.z*s,0,dir.z*c-dir.x*s);
+    }
+    float pitch(float nose,double altitudeError){
+        // A model can retain a stale nose-down angle after a change of pilot.
+        // Retain a small angle of attack, but fly along the measured track.
+        double slope=-Math.toDegrees(Math.atan2(velocity.y,Math.max(.42,velocity.horizontalDistance())));
+        double attack=Mth.clamp(Mth.wrapDegrees(nose-slope),-6,8);
+        return (float)Mth.clamp(slope+attack+Mth.clamp(-altitudeError*.8,-9,9),-78,78);
+    }
+    double bend(){return Math.abs(curvature);}
     Vec3 trail(double back,Vec3 from){
         if(prior==null||track.isEmpty()||back<=0)return null;
         Vec3 ahead=prior,goal=null;

@@ -19,6 +19,15 @@ public final class AssemblyRecipeChecks {
             grips.add(group);
         }
         check(grips.size()==6,"seat lifting points");
+        for(int i:new int[]{85,109,110,111,114})
+            check(bus.lane(bus.cut("main",i,134,AssemblyRecipe.BODY,0,0,0),0,0,0)==0,"incomplete floor");
+        for(int i=0;i<4;i++){
+            int pane=bus.cut("window",i,4,7,0,0,0);
+            int rim=bus.cut("main",new int[]{75,69,76,128}[i],134,AssemblyRecipe.BODY,0,0,0);
+            check(pane==rim&&pane!=7,"pane must travel with its seal");
+        }
+        check(bus.lane(13,-1,0,0)==5&&bus.lane(21,1,0,0)==6,"opposite side frames");
+        check(bus.cut("window",1,5,7,0,0,0)==7,"custom mesh must retain fallback");
         for(String id:new String[]{"ztz99a","ztz_99a"}){
             var tank=new AssemblyRecipe(id,"TANK");
             check(tank.cut("main",0,125,AssemblyRecipe.BODY,0,.5f,0)==0,"missing lower hull");

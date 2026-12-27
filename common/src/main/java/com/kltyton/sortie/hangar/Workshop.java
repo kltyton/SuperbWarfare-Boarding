@@ -68,7 +68,7 @@ public final class Workshop {
     private static class PrintingOrders {
         static Order read(Level level,ResourceLocation id,Recipe<?> recipe){
             if(!(recipe instanceof org.ywzj.vehicle.recipe.VehiclePrintingRecipe lv))return null;
-            return new Order(id.toString(),recipe.getResultItem(level.registryAccess()).copy(),true,Math.max(1,lv.getPrintingTime()),
+            return new Order(id.toString(),Limitless.printed(recipe.getResultItem(level.registryAccess())),true,Math.max(1,lv.getPrintingTime()),
                     lv.getInputs().stream().map(i->new Material(i.ingredient(),i.count())).toList());
         }
     }

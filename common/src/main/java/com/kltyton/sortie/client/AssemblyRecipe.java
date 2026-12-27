@@ -16,8 +16,9 @@ final class AssemblyRecipe {
         line=switch(id){
             case "kirov","air_sheep","happiest_ghast" -> Line.AIRSHIP;
             case "quadcopter" -> Line.ROTOR;
+            case "kv_16" -> Line.FIXED;
             case "assault_boat","tiny_speedboat","speedboat" -> Line.BOAT;
-            case "m_1a_2","m1a2","ztz99a","ztz_99a","t_90a","bmp_2","bradley","plz_05","prism_tank","kv_16" -> Line.TRACK;
+            case "m_1a_2","m1a2","ztz99a","ztz_99a","t_90a","bmp_2","bradley","plz_05","prism_tank","yx_100" -> Line.TRACK;
             default -> switch(kind){
                 case "AIRPLANE" -> Line.FIXED;
                 case "HELICOPTER" -> Line.ROTOR;
@@ -29,7 +30,7 @@ final class AssemblyRecipe {
     }
 
     boolean runningGear(){return line==Line.ROAD||line==Line.TRACK;}
-    boolean rack(int lane){return id.equals("hiace")&&(lane==2||lane==5||lane==6||lane==7);}
+    boolean rack(int lane){return id.equals("hiace")&&lane!=3&&lane!=4;}
     int[] order(){
         return switch(line){
             case ROAD -> new int[]{0,1,2,5,6,3,4,7};
@@ -108,13 +109,22 @@ final class AssemblyRecipe {
     // Keep the long, rotated drive shaft with the floor rather than assigning it
     // by its unrotated export bounding box. A replacement mesh uses the general cuts.
     int cut(String bone,int index,int count,int module,float x,float y,float z){
+        // Four fixed panes share one transparent bone. Keep them with their
+        // own seals, using separate bins even for the two opposing sides.
+        if(id.equals("hiace")&&bone.equals("window")&&count==4&&index>=0)
+            return switch(index){case 0 -> 13; case 2 -> 21; case 1 -> 9; default -> 1;};
         if(module!=BODY)return module;
         if(id.equals("hiace")&&bone.equals("main")&&count==134&&index>=0){
-            if(index<=19||index>=49&&index<=61||index==66||index==87||index>=117&&index<=126||index==131)return 1;
+            if(index<=19||index>=49&&index<=61||index==66||index>=86&&index<=90||index>=117&&index<=131)return 1;
             if(index>=91&&index<=108)return 2+8*(1+(index-91)/3);
-            if(index>=85&&index<=90||index>=109&&index<=111||index==114)return 2;
-            if(index>=67&&index<=74||index>=127)return 7;
-            if(index==64||index==65||index>=75&&index<=77)return SIDE;
+            if(index==62||index==63||index>=67&&index<=74||index>=78&&index<=80)return 9;
+            if(index==64||index==75||index==77)return 13;
+            if(index==65||index==76)return 21;
+            if(index>=132)return 7;
+            // Floor over both axles, prop shaft and bench rails travel on the
+            // sill jig. Their rotated export centres are outside their bounds.
+            if(index<=29||index==45||index>=81&&index<=85)return 8;
+            if(index>=36&&index<=44||index==48||index>=112)return 16;
             return 0;
         }
         if(id.equals("assault_boat")){
@@ -138,7 +148,7 @@ final class AssemblyRecipe {
     int lane(int module,double x,double y,double z){
         if(module==WHEEL)return (id.equals("motorcycle")?z:x)<0?3:4;
         if(module==GEAR)return x<0?3:4;
-        if(module==SIDE||module==5||module==6)return x<0?5:6;
+        if(module==SIDE||module==5||module==6||id.equals("hiace")&&(module==13||module==21))return x<0?5:6;
         if(line==Line.FIXED||line==Line.ROTOR||line==Line.AIRSHIP){
             if(module==7||module==2&&z<-.18)return module;
             if(z<-.61)return 2;

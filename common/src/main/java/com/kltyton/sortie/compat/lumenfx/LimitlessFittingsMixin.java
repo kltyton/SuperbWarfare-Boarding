@@ -24,6 +24,15 @@ abstract class LimitlessFittingsMixin {
             original.call(mesh,pose,index,buffers,cube,poly,light,overlay,r,g,b,a,children);
             return;
         }
+        var work=AssemblyParts.glazing(mesh,index);
+        if(work!=null){
+            var root=work.getBone("window");
+            boolean wasVisible=root.visible;
+            root.visible=true;
+            try{original.call(work,pose,root.index(),buffers,cube,poly,light,overlay,r,g,b,a,true);}
+            finally{root.visible=wasVisible;}
+            return;
+        }
         AssemblyParts.accessory(pose,mesh.getBone(index).name(),()->original.call(mesh,pose,index,buffers,
                 cube,poly,light,overlay,r,g,b,a,children));
     }
