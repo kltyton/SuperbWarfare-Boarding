@@ -55,6 +55,12 @@ final class CameraRig {
         return center.add(desired.subtract(center).normalize().scale(len));
     }
     boolean owns(Entity view){return view==dolly;}
+    Entity mountedView(Entity current,boolean taxi){
+        // A mount can switch the Minecraft POV after ClientTick. Reuse the already
+        // sampled shot, never resample vehicle movement in a per-frame event.
+        if(taxi&&previous>=50&&previous<=52)return dolly;
+        return owns(current)?dolly:null;
+    }
     private Vec3 followEye,followTarget;
     private int followCut=-1;
     private Entity tracked,visible;
@@ -311,28 +317,6 @@ final class CameraRig {
                 default -> eye=GroundCrew.at(v,w*.75,h+5,-d*.86+t*3);
             }
         }
-        else if(page==5){
-            if(ramp==null)ramp=v.position();
-            double advance=v.position().distanceTo(ramp);
-            double flank=Math.min(w+3.7,12.2);
-            boolean water=Vehicles.kind(v).equals("BOAT");
-            if(advance<4.5){
-                double u=Mth.clamp((double)time/63,0,1);
-                eye=GroundCrew.at(v,-w*.77-1.7+u*.84,water?1.4:.84+u*.26,-d-3.4-.65*u);
-                target=GroundCrew.at(v,0,h*.43,-d*.45);
-                cut=0;
-            }else if(advance<18){
-                // Static camera just inside the door. The vehicle passes the camera.
-                eye=GroundCrew.at(v,flank,water?1.35:.86,15.5-advance);
-                target=GroundCrew.at(v,0,h*.43,d*.28-advance*.047);
-                cut=1;
-            }else{
-                double u=Math.min(1,(advance-18)/13);
-                eye=GroundCrew.at(v,-flank*.61+u*2.3,Math.max(2,h*.86)+2.1*u,-d-5-u*2);
-                target=GroundCrew.at(v,0,h*.35,3+u*3.25);
-                cut=2;
-            }
-        }
         if(browsing){
             // The stage clock never restarts on a cursor change. Retarget the
             // existing rail from the last visible point, including rapid scroll.
@@ -375,6 +359,40 @@ final class CameraRig {
             followEye=pos;
         }
         aim(target,pos,page*10+cut);
+    }
+    /** Called after the carrier tick. Both ends of the dolly use the same clock
+     * as the rendered vehicle, including when the upstream lerp target changes. */
+    void taxi(Entity v,int time){
+        var spec=VehicleGeometry.profile(v);
+        double w=spec.halfWidth(),h=Math.min(6,spec.height()),d=spec.halfLength();
+        Vec3 center=TowMotion.center(v);
+        if(ramp==null)ramp=center;
+        double advance=center.distanceTo(ramp);
+        double flank=Math.min(w+3.7,12.2);
+        boolean water=Vehicles.kind(v).equals("BOAT");
+        Vec3 eye,target;
+        int cut;
+        if(advance<4.5){
+            double u=Mth.clamp((double)time/63,0,1);
+            eye=GroundCrew.at(v,-w*.77-1.7+u*.84,water?1.4:.84+u*.26,-d-3.4-.65*u);
+            target=GroundCrew.at(v,0,h*.43,-d*.45);
+            cut=50;
+        }else if(advance<18){
+            // Keep the sideline camera stationary as the vehicle passes.
+            eye=GroundCrew.at(v,flank,water?1.35:.86,15.5-advance);
+            target=GroundCrew.at(v,0,h*.43,d*.28-advance*.047);
+            cut=51;
+        }else{
+            double u=Math.min(1,(advance-18)/13);
+            eye=GroundCrew.at(v,-flank*.61+u*2.3,Math.max(2,h*.86)+2.1*u,-d-5-u*2);
+            target=GroundCrew.at(v,0,h*.35,3+u*3.25);
+            cut=52;
+        }
+        Vec3 offset=center.subtract(v.position());
+        target=target.add(offset);
+        Vec3 pos=clip(target,eye.add(offset));
+        if(pos.distanceToSqr(target)<2)pos=clip(target,GroundCrew.at(v,-w-3,h*.88,2).add(offset));
+        aim(target,pos,cut);
     }
     void boarding(Entity v,boolean exit,int age){
         var actor=mc.player;
@@ -535,7 +553,9 @@ final class CameraRig {
         Vec3 look=target.subtract(pos);
         float yaw=(float)Math.toDegrees(Math.atan2(-look.x,look.z));
         float pitch=-(float)Math.toDegrees(Math.atan2(look.y,look.horizontalDistance()));
-        if(shot!=previous||mc.getCameraEntity()!=dolly){
+        // A vehicle mod may restore its own camera during a tick. Reacquire the
+        // dolly below, keeping its previous transform within the same shot.
+        if(shot!=previous){
             dolly.moveTo(pos.x,pos.y-dolly.getEyeHeight(),pos.z,yaw,pitch);dolly.yRotO=yaw;dolly.xRotO=pitch;
         }else{
             dolly.setOldPosAndRot();dolly.setPos(pos.x,pos.y-dolly.getEyeHeight(),pos.z);

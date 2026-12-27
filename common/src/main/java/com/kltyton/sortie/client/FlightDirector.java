@@ -106,10 +106,11 @@ public final class FlightDirector {
     }
     static void skip(){stop();}
     public static Vec3 correction(Entity actor,float t){
-        if(show==null||show.offsets.isEmpty())return Vec3.ZERO;
+        if(show==null||show.offsets.isEmpty())return TowMotion.correction(actor,t);
         Entity root=actor.getRootVehicle();
         Relative r=show.offsets.get(root);
-        if(r==null||root.isRemoved())return Vec3.ZERO;
+        if(r==null)return TowMotion.correction(actor,t);
+        if(root.isRemoved())return Vec3.ZERO;
         Vec3 live=position(root,t).subtract(position(show.lead,t));
         Vec3 shift=r.previous.lerp(r.now,t).subtract(live);
         double fade=Show.ease((show.tick+t)/6.);

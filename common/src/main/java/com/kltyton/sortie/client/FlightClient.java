@@ -143,6 +143,7 @@ public final class FlightClient {
                 MC.setScreen(s);
             }
         }
+        if(taxi&&!MC.isPaused()&&MC.screen instanceof HangarScreen h)h.updateTaxiCamera();
         Hangar.VISIBLE.removeIf(h->h.getLevel()!=MC.level||h.isRemoved());
         factory.entrySet().removeIf(entry->{
             var h=entry.getKey();

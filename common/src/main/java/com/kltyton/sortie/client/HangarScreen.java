@@ -326,11 +326,17 @@ public abstract class HangarScreen extends Screen {
         }
         if(page==2||page==8)cast.tick(v,actor,elapsed,playerWalk(),currentPilot());
         if(page!=2&&page!=8)GroundCrew.tick(v,frame,page,age);
+        if(page==5)return; // Screen.tick precedes the vehicle tick. Follow at the end of the client tick.
         var anchor=bays[0];
         if(apron!=null){apron.advance(frame);rig.standby(apron,frame);}
         else if((page==2||page==8)&&cast.portrait(rig,frame,playerWalk())){}
         else rig.tick(v,page==2||page==8?0:page,Math.max(0,page==2?frame-unlockAt:page==8?frame-82:frame),
                 anchor==null?null:anchor.at(base),anchor==null?0:anchor.facing.toYRot());
+    }
+    void updateTaxiCamera(){
+        if(page!=5)return;
+        Entity vehicle=shown();
+        if(vehicle!=null)rig.taxi(vehicle,frame);
     }
     @Override public void removed(){rig.restore();GroundCrew.stopIntro();if(!FlightClient.retained(music))GroundCrew.end();hud=null;super.removed();}
     @Override public void onClose(){if(page==5)FlightClient.skip();super.onClose();}
@@ -343,6 +349,7 @@ public abstract class HangarScreen extends Screen {
         boolean inside(double a,double b){return a>=x&&a<x+w&&b>=y&&b<y+h;}
     }
     public boolean ownsCamera(net.minecraft.world.entity.Entity e){return rig.owns(e);}
+    public Entity mountedView(Entity current){return rig.mountedView(current,page==5);}
     public double lens(){return page==LAYOUT?71:watchingAssembly()?rig.workLens:apron!=null?rig.standbyLens():page==5?48:page==1?41:presenting()||page==8&&frame<82?39:page==3?43:page==7?40:page==0?rig.selectionLens():43;}
     public void notice(String key){
         if(page==5)return;

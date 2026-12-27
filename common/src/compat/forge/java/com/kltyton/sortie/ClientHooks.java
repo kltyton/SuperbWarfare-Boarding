@@ -90,8 +90,9 @@ public final class ClientHooks {
             return;
         }
         var mc=Minecraft.getInstance();
-        var view=mc.getCameraEntity();
-        if(!(mc.screen instanceof HangarScreen h)||!h.ownsCamera(view)||!mc.player.isPassenger())return;
+        if(!(mc.screen instanceof HangarScreen h)||mc.player==null||!mc.player.isPassenger())return;
+        var view=h.mountedView(mc.getCameraEntity());
+        if(view==null)return;
         float t=(float)e.getPartialTick();
         var eye=view.getEyePosition(t);
         e.getCamera().setPosition(eye.x,eye.y,eye.z);

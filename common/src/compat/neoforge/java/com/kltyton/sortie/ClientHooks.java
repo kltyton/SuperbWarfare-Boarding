@@ -39,7 +39,7 @@ public final class ClientHooks {
         bus.addListener(ClientHooks::filmHud);
         bus.addListener(ClientHooks::tick);
         bus.addListener(ClientHooks::click);
-        bus.addListener(ClientHooks::lens);
+        bus.addListener(net.neoforged.bus.api.EventPriority.LOWEST,ClientHooks::lens);
         bus.addListener(net.neoforged.bus.api.EventPriority.LOWEST,ClientHooks::mountedView);
     }
     private static void pilotRenderer(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers e){
@@ -91,8 +91,9 @@ public final class ClientHooks {
         }
         if(Minecraft.getInstance().screen instanceof HangarScreen h)e.setFOV(h.lens());
         var mc=Minecraft.getInstance();
-        var view=mc.getCameraEntity();
-        if(!(mc.screen instanceof HangarScreen h)||!h.ownsCamera(view)||!mc.player.isPassenger())return;
+        if(!(mc.screen instanceof HangarScreen h)||mc.player==null||!mc.player.isPassenger())return;
+        var view=h.mountedView(mc.getCameraEntity());
+        if(view==null)return;
         float t=(float)e.getPartialTick();
         var eye=view.getEyePosition(t);
         e.getCamera().setPosition(eye.x,eye.y,eye.z);

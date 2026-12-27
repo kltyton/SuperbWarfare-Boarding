@@ -14,11 +14,13 @@ import net.minecraft.world.phys.Vec3;
  * engine stopped during a tow. Never feed animation velocity into physics. */
 public final class TowMotion {
     private static final Map<UUID,Wheel> active=new HashMap<>();
+    private static boolean tracking;
     private static final Minecraft mc=Minecraft.getInstance();
     private static final class Wheel {
         final int id;
         long until;
         Vec3 previous;
+        TowTrack track;
         boolean taxi,rolling,hasGear;
         float speed;
         double travel;
@@ -59,7 +61,25 @@ public final class TowMotion {
         var w=wheel(v);
         return w==null||w.id!=v.getId()||!w.rolling?Float.NaN:w.speed;
     }
+    public static boolean tracking(){return tracking;}
+    private static TowTrack track(Entity v){
+        var w=active.get(v.getUUID());
+        return w!=null&&w.id==v.getId()?w.track:null;
+    }
+    static Vec3 center(Entity v){
+        var path=track(v);
+        return path==null?v.position():path.center();
+    }
+    static Vec3 correction(Entity actor,float partial){
+        if(!tracking)return Vec3.ZERO;
+        Entity root=actor.getRootVehicle();
+        var path=track(root);
+        if(path==null||root.isRemoved())return Vec3.ZERO;
+        return path.correction(FlightDirector.position(root,partial),partial);
+    }
     static void tick(){
+        if(mc.level!=null&&mc.player!=null&&mc.isPaused())return;
+        tracking=false;
         if(mc.level==null||mc.player==null){active.clear();previews.clear();return;}
         active.entrySet().removeIf(entry->{
             Wheel w=entry.getValue();
@@ -74,11 +94,19 @@ public final class TowMotion {
                 };
             }
             if(mc.level.getGameTime()>w.until){
-                if(!w.hasGear)return true;
+                if(!w.hasGear&&w.track==null)return true;
                 w.taxi=false;w.rolling=false;
             }
-            if(w.taxi)Departure.levelTow(v);
+            if(w.taxi){
+                Departure.levelTow(v);
+                if(w.track==null)w.track=new TowTrack();
+            }
             Vec3 now=v.position();
+            if(w.track!=null){
+                now=w.track.sample(now,w.taxi);
+                if(w.track.finished())w.track=null;
+                else tracking=true;
+            }
             Vec3 delta=now.subtract(w.previous);
             w.previous=now;
             double a=Math.toRadians(v.getYRot());
