@@ -1,5 +1,6 @@
 package com.kltyton.sortie.client;
 
+import com.kltyton.sortie.hangar.RoadContact;
 import com.kltyton.sortie.hangar.Vehicles;
 import com.kltyton.sortie.hangar.Departure;
 import java.util.HashMap;
@@ -40,6 +41,8 @@ public final class TowMotion {
     static void receive(CompoundTag n){
         UUID key=n.getUUID("rolling");
         int id=n.getInt("id");
+        var v=mc.level.getEntity(id);
+        if(v!=null&&key.equals(v.getUUID()))RoadContact.clientRoll(v,n.getBoolean("tow")&&!n.getBoolean("taxi"));
         if(!n.getBoolean("tow")){
             Wheel wheel=active.get(key);
             if(wheel!=null&&wheel.id==id){

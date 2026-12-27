@@ -9,6 +9,7 @@
     "boarding.VehicleDismountLocationMixin",
     "boarding.VehicleExitPacketMixin",
     "boarding.VehicleSceneContactMixin",
+    "boarding.VehicleRoadContactMixin",
     "boarding.WheelchairTouchMixin"
   ],
   "client": [

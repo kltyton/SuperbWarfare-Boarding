@@ -45,11 +45,11 @@ public final class VehicleRadio {
         if(v!=null&&(v.isRemoved()||!Vehicles.isVehicle(v)))v=null;
         if(listener!=who||ride!=v){
             RadioFeed.share(false);
-            if(listener!=who)FlightDirector.stopSong(false);
-            if(listener!=who||v==null){
-                if(player!=null)player.stop();
-                player=null;
-            }
+            // A mount change can happen in one tick, without a null ride
+            // in between. Drop the interrupted stream as well as the anthem.
+            FlightDirector.stopSong(false);
+            if(player!=null)player.stop();
+            player=null;
             listener=who;ride=v;
             if(MC.screen instanceof CockpitPanel)MC.setScreen(null);
         }

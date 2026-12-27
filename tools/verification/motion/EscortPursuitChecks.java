@@ -56,6 +56,21 @@ public final class EscortPursuitChecks {
         check(Math.abs(path.pitch(-48,0)+48)<.01&&path.pitch(-48,4)<-48,"missed climbing turn");
         check(EscortPursuit.speed(2.4,15,0,true,false,false,false)>2,"jet formation");
         check(EscortPursuit.speed(.9,0,0,false,false,false,false)==0,"no overshoot at rest");
+        check(EscortPursuit.convoy(.25,-5,.1)==0,"turning back after overtaking");
+        check(EscortPursuit.convoy(0,.32,1)==0,"creeping while parked");
+        check(EscortPursuit.convoy(.83,100,0)>1.35,"catch-up velocity");
+        check(Math.abs(EscortPursuit.convoy(.36,0,0)-.36)<1e-6,"steady lead");
+        path.reset();
+        for(int i=0;i<=160;i++)path.observe(new Vec3(0,0,i),Vec3.ZERO);
+        for(double lane:new double[]{-2.42,3.5,0}){
+            check(path.sameStraight(new Vec3(lane,0,35),new Vec3(lane,0,149),new Vec3(0,0,1)),
+                    "straight rejoin should keep original lane");
+        }
+        for(int i=1;i<=70;i++)path.observe(new Vec3(i,0,160),Vec3.ZERO);
+        check(!path.sameStraight(new Vec3(0,0,35),new Vec3(60,0,160),new Vec3(1,0,0)),"cut corner");
+        check(path.sameStraight(new Vec3(33,0,160),new Vec3(60,0,160),new Vec3(1,0,0)),"old corner behind escort");
+        var delayed=path.trail(17,new Vec3(0,0,35));
+        check(delayed!=null&&Math.abs(delayed.x)<.01&&delayed.z>35&&delayed.z<46,"lost long route");
         System.out.println("OK pursuit: corner, spacing, hold/resume, stall, moving convoy, road, water, jet");
     }
 }

@@ -36,6 +36,11 @@ final class Limitless {
         v.xRotO=v.getXRot();
         v.zRotO=0;
     }
+    static boolean driver(Entity e,Entity p){return ((AbstractVehicle)e).getDriver()==p;}
+    static void trim(Entity e){
+        var v=(AbstractVehicle)e;
+        v.setZRot(net.minecraft.util.Mth.approachDegrees(v.getZRot(),0,1.65f));
+    }
     static boolean matches(Entity e) { return e instanceof AbstractVehicle; }
     static String key(Entity e) { return ((AbstractVehicle)e).getVehicleId().toString(); }
     static boolean wreck(Entity e) { return ((AbstractVehicle)e).isDestroyed(); }

@@ -71,6 +71,8 @@ public final class Sortie {
         IEventBus bus = NeoForge.EVENT_BUS;
         bus.addListener(this::interact);bus.addListener(this::handover);
         bus.addListener(this::mount);bus.addListener(this::damage);
+        bus.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Pre e)->EntryDrive.beforeTick(e.getServer()));
+        bus.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent e)->EntryDrive.clear(e.getServer()));
         bus.addListener(this::drive); bus.addListener(this::join);
         Network.register(mod);
         if (FMLEnvironment.dist == Dist.CLIENT) ClientHooks.install(mod,bus);

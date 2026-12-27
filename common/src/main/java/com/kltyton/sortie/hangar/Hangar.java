@@ -392,6 +392,7 @@ public abstract class Hangar extends BlockEntity {
     public static void handle(ServerPlayer p,Action a){
         if(p==null||!p.isAlive()||p.isSpectator())return;
         if(a.op()==Action.CAPTURE){capture(p,a);return;}
+        if(a.op()==Action.ENTRY){EntryDrive.request(p,a);return;}
         if(a.op()==Action.ROSTER){Squadron.refresh(p);return;}
         if(a.op()==Action.ORDER){Squadron.toggle(p);return;}
         if(a.op()==Action.SKIP){Departure.skip(p);return;}

@@ -7,7 +7,7 @@ import net.minecraft.world.phys.Vec3;
 /** Small, distance-sampled trace of the leader. A bend is followed in road
  * order, not cut across by steering straight through the inside wall. */
 final class EscortPursuit {
-    private final ArrayDeque<Vec3> track=new ArrayDeque<>(64);
+    private final ArrayDeque<Vec3> track=new ArrayDeque<>(192);
     private Vec3 prior,velocity,checkpoint;
     private int stalled;
     private double previousGap;
@@ -24,7 +24,7 @@ final class EscortPursuit {
         if(measured.lengthSqr()>144){reset();measured=Vec3.ZERO;}
         prior=center;
         if(track.isEmpty()||center.distanceToSqr(track.getLast())>=2.25){
-            if(track.size()==64)track.removeFirst();
+            if(track.size()==192)track.removeFirst();
             track.addLast(center);
         }
         stationary=measured.horizontalDistanceSqr()<.000225?Math.min(2,stationary+1):0;
@@ -98,6 +98,21 @@ final class EscortPursuit {
         }
         return goal;
     }
+    // A long straight gap is not a request to merge. Only trace the centre
+    // line if the *remaining* road bends or the follower has left its lane.
+    boolean sameStraight(Vec3 at,Vec3 station,Vec3 heading){
+        if(prior==null)return false;
+        Vec3 gap=station.subtract(at);
+        if(gap.dot(heading)<-2||Math.abs(gap.x*heading.z-gap.z*heading.x)>2.25)return false;
+        var samples=track.descendingIterator();
+        while(samples.hasNext()){
+            var p=samples.next();
+            double x=p.x-prior.x,z=p.z-prior.z;
+            if(Math.abs(x*heading.z-z*heading.x)>1.65)return false;
+            if((p.x-at.x)*heading.x+(p.z-at.z)*heading.z<0)break;
+        }
+        return true;
+    }
     boolean regroup(double gap,double radius){
         if(gap>radius)closing=true;
         else if(gap<radius*.66)closing=false;
@@ -117,6 +132,13 @@ final class EscortPursuit {
             checkpoint=at;previousGap=gap;stalled=0;return false;
         }
         return stalled>=140&&gap>tolerance*1.5;
+    }
+    static double convoy(double lead,double along,double lateral){
+        // Along is signed. Overshooting must reduce throttle, even when
+        // the absolute distance to the moving marker starts to increase.
+        if(lead<.018&&along<.95)return 0;
+        double closing=Mth.clamp(along*.071,-lead,Math.max(.45,Math.min(1.22,lead*.65+.22)));
+        return Math.max(0,lead+closing)*Mth.clamp(1-Math.abs(lateral)*.026,.72,1);
     }
     static double speed(double pace,double gap,double rudder,boolean flying,boolean rotor,boolean boat,boolean runway){
         if(flying&&!rotor)return Mth.clamp(pace,.42,9);

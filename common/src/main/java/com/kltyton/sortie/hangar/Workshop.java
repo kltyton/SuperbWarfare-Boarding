@@ -13,7 +13,7 @@ import net.minecraft.world.level.Level;
 /** Use live datapack recipes. No client-supplied output, counts, NBT or duration. */
 public final class Workshop {
     private Workshop(){}
-    public static final int QUICK_TICKS=460, REVEAL_TICKS=320;
+    public static final int QUICK_TICKS=200, REVEAL_TICKS=320;
     public record Display(long id, CompoundTag vehicle, Berth station, int duration, long finish, boolean delivered){
         public float progress(long time,float partial){
             return delivered?1:Math.max(0,Math.min(1,1-(finish-time-partial)/duration));

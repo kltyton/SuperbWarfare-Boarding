@@ -98,6 +98,18 @@ public final class Squadron {
         team[0].getPersistentData().put(ROSTER,saved);
         return n;
     }
+    static void snapshot(ServerPlayer captain,Entity lead,CompoundTag sample){
+        var roster=lead.getPersistentData().getCompound(ROSTER);
+        for(int i=0;i<4;i++){
+            if(i>0&&!roster.hasUUID("unit"+i))continue;
+            var v=i==0?lead:captain.serverLevel().getEntity(roster.getUUID("unit"+i));
+            if(v==null||!v.isAlive()||lead.distanceToSqr(v)>128*128)continue;
+            sample.putInt("id"+i,v.getId());
+            sample.putDouble("x"+i,v.getX());
+            sample.putDouble("y"+i,v.getY());
+            sample.putDouble("z"+i,v.getZ());
+        }
+    }
     static void refresh(ServerPlayer captain){
         var lead=captain.getVehicle();
         if(!Vehicles.isVehicle(lead)||!Departure.driving(lead,captain))return;
@@ -363,7 +375,7 @@ public final class Squadron {
             Vec3 objective=aim!=null?aim:recall>0?lastSeen:null;
             if(capacity>0&&fuel<=0)path.stop();
             else if(wait)path.station(hold);
-            else path.follow(chief,objective,danger);
+            else path.follow(chief,EntryDrive.forming(chief)?null:objective,danger);
             if(!wait&&path.diverted)report(captain,12,false);
             if(--quiet<=0){
                 if(target!=null)report(captain,v.level().getRandom().nextBoolean()?3:4,false);

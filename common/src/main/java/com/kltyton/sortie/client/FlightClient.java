@@ -51,6 +51,7 @@ public final class FlightClient {
     }
     public static void receive(CompoundTag n){
         if(MC.level==null||n==null)return;
+        if(n.contains("entryPose")){FlightDirector.entrySample(n);return;}
         if(n.hasUUID("unit0"))FlightDirector.roster(n);
         if(n.contains("wingLine")){GroundCrew.wing(n);return;}
         if(n.contains("pickVehicle")){

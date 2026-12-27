@@ -22,7 +22,8 @@ final class EscortPath {
     private int bias,avoid,blocked;
     private final EscortPursuit pursuit=new EscortPursuit();
     private Vec3 commandedAt,requested;
-    private int retry,constrained,reverse,flankTicks;
+    private int constrained,reverse,flankTicks;
+    private boolean traffic;
     private Vec3 flank,flankTarget;
     private boolean rallying;
     private float formationPitch=Float.NaN;
@@ -38,7 +39,7 @@ final class EscortPath {
     void reset(){
         pursuit.reset();commandedAt=requested=null;
         threshold=null;launched=diverted=rallying=settled=false;
-        retry=constrained=avoid=blocked=reverse=flankTicks=0;flank=flankTarget=null;
+        traffic=false;constrained=avoid=blocked=reverse=flankTicks=0;flank=flankTarget=null;
     }
     private double radius(Entity lead){
         var chief=VehicleGeometry.profile(lead);
@@ -126,21 +127,19 @@ final class EscortPath {
         var span=VehicleGeometry.profile(lead);
         boolean flying=air&&(airborne(lead)||airborne(v)||lead.getY()-v.getY()>3.5);
         double side=bay==3?0:bay==1?-1:1;
-        double width=(span.halfWidth()+size.halfWidth()+3)*(flying?1.55:1);
-        double back=(span.halfLength()+size.halfLength()+4)*(bay==3?2.25:1.1);
+        // Leave enough room for mirrors, but stay inside a city carriageway.
+        boolean onRoad=!air&&!boat;
+        double width=onRoad?size.halfWidth()+1.4:(span.halfWidth()+size.halfWidth()+3)*(flying?1.55:1);
+        double back=(span.halfLength()+size.halfLength()+(onRoad?2.5:4))
+                *(onRoad?(bay==3?2.05:1.01):(bay==3?2.25:1.1));
         double lift=flying?3+bay*2:0;
         Vec3 station=lead.position().add(right.scale(width*side)).subtract(heading.scale(back)).add(0,lift,0);
         double gapToSlot=air?station.distanceTo(v.position()):station.subtract(v.position()).horizontalDistance();
         boolean jam=pursuit.stuck(v.position(),gapToSlot,Math.max(9,back*.65));
-        // Like a tamed companion, recover only after genuine separation or
-        // failed steering. Never replace the vehicle or bypass fuel checks.
-        if(retry>0)retry--;
-        var separation=lead.position().subtract(v.position());
-        boolean far=(air?separation.length():separation.horizontalDistance())>Math.max(73,radius(lead)+32);
-        if(retry==0&&(jam||far)&&!Departure.towing(lead)){
-            retry=20;
-            if(rejoin(lead,station,heading,right,width,flying))return;
-        }
+        boolean entering=EntryDrive.forming(lead);
+        // Loss of contact never changes the vehicle's position. Stay on
+        // the recorded route, even when an escort falls a whole block behind.
+        if(jam&&!air)constrained=48;
         if(air&&!rotor&&!flying&&target==null){
             // Do not turn across a parallel runway to reach a station which
             // is still behind us. Join laterally only after rotation.
@@ -153,14 +152,41 @@ final class EscortPath {
         Vec3 point=station.add(speed.scale(flying?7:3));
         if(!flying&&!air){
             if(constrained>0)constrained--;
-            if(blocked>4||!free(station.subtract(v.position()),false)
-                    ||speed.horizontalDistance()>.24&&pursuit.bend()>.042)constrained=24;
-            if(constrained>0||rallying){
+            boolean turning=speed.horizontalDistance()>.06&&pursuit.bend()>.025;
+            if(blocked>3||turning||!free(station.subtract(v.position()),false))
+                constrained=Math.max(constrained,turning?42:24);
+            boolean trace=constrained>0||rallying&&(!onRoad||!pursuit.sameStraight(v.position(),station,heading));
+            if(trace){
                 double spacing=(span.halfLength()+size.halfLength()+2.5)*bay;
                 Vec3 road=pursuit.trail(spacing,v.position());
-                if(road!=null&&road.distanceToSqr(lead.position())>Math.pow(span.halfLength()+size.halfLength()+1,2))
-                    point=road;
+                if(road!=null)point=road;
                 else if(constrained>0)point=lead.position().subtract(heading.scale(spacing));
+            }
+            // Track signed error instead of chasing the absolute distance
+            // to a moving marker. In particular, don't U-turn or weave when
+            // a squadmate is a little ahead of the marker after braking.
+            if(entering||!retreat&&(target==null||speed.horizontalDistance()>.22)){
+                Vec3 error=(trace?point:station).subtract(v.position());
+                double along=error.dot(heading),lateral=error.dot(right);
+                double pace=speed.horizontalDistance();
+                if(!trace||pursuit.bend()<.012&&Math.abs(lateral)<2.2&&along> -size.halfLength()*2){
+                    double goal=EscortPursuit.convoy(pace,along,lateral);
+                    if(goal<.012){stop();return;}
+                    double look=Mth.clamp(4.5+goal*9,5.4,15);
+                    double cross=Mth.clamp(lateral,-look*.76,look*.76);
+                    var seek=v.position().add(heading.scale(look)).add(right.scale(cross));
+                    steer(seek,false,goal,lead.getYRot(),true);
+                    return;
+                }
+                if(trace){
+                    // A bend requires steering at the next route point, not
+                    // at the leader's current heading around the corner.
+                    double gap=error.horizontalDistance();
+                    if(gap<1.45||pace<.018&&gap<2.3){stop();return;}
+                    double extra=rallying?Math.min(.85,lead.distanceTo(v)*.009):0;
+                    steer(point,false,Math.max(.13,pace+extra),lead.getYRot());
+                    return;
+                }
             }
         }
         if(flankTicks>0)flankTicks--;
@@ -198,6 +224,9 @@ final class EscortPath {
         }else steer(point,flying,Math.max(.13,speed.horizontalDistance()),lead.getYRot());
     }
     private void steer(Vec3 point,boolean flying,double pace,float align){
+        steer(point,flying,pace,align,false);
+    }
+    private void steer(Vec3 point,boolean flying,double pace,float align,boolean column){
         Vec3 delta=point.subtract(v.position());
         double gap=delta.horizontalDistance();
         diverted=false;
@@ -217,7 +246,7 @@ final class EscortPath {
         float yaw=v.getYRot();
         float rudder=Mth.wrapDegrees(bearing-yaw);
         float limit=flying?3.5f:boat?2.35f:4f;
-        double goal=EscortPursuit.speed(pace,gap,rudder,flying,rotor,boat,air&&!rotor);
+        double goal=column?pace:EscortPursuit.speed(pace,gap,rudder,flying,rotor,boat,air&&!rotor);
         double desiredRise=flying?Mth.clamp(delta.y*.081,-2.4,2.7):0;
         double rise=flying?Mth.clamp(desiredRise,climbRate-.058,climbRate+.058):0;
         double probe=Math.min(flying?13:5,Math.max(1.1,cruise*(flying?2.6:5)));
@@ -240,19 +269,29 @@ final class EscortPath {
         float turn=Mth.clamp(rudder,-limit,limit);
         Vec3 dir=Vec3.directionFromRotation(0,yaw+turn);
         v.setYRot(yaw+turn);
+        traffic=false;
         if(!clearMove(dir.scale(probe).add(0,rise*2.6,0),flying)){
+            if(!flying&&traffic){
+                // A queue is a reason to brake, not to slalom around it.
+                v.setYRot(yaw);avoid=reverse=0;stop();return;
+            }
             if(flying&&clearMove(dir.scale(probe).add(0,1.25,0),true))rise=Math.max(.48,rise);
             else {
                 if(avoid==0){
                     int preferred=rudder<0?-1:1;
                     if(blocked>=16)preferred=-bias;
-                    bias=sideClear(yaw,preferred,probe,flying)?preferred:-preferred;
-                    avoid=16;
+                    if(flying)bias=sideClear(yaw,preferred,probe,true)?preferred:-preferred;
+                    else{
+                        int route=bypass(yaw,preferred,probe);
+                        if(route!=0)bias=route;
+                        else if(blocked>=16)bias=-bias;
+                    }
+                    avoid=12;
                 }
                 turn=limit*bias;
                 v.setYRot(yaw+turn);
                 dir=Vec3.directionFromRotation(0,yaw+turn);
-                if(!free(Vec3.ZERO,flying)){v.setYRot(yaw);turn=0;}
+                if(!free(Vec3.ZERO,flying)){v.setYRot(yaw);dir=Vec3.directionFromRotation(0,yaw);}
                 if(!free(dir.scale(Math.min(probe,.8)),flying))goal=0;
                 else goal=Math.min(.13,goal);
                 diverted=++blocked==12;
@@ -275,6 +314,7 @@ final class EscortPath {
         Vehicles.drive(v,forward,false,false,!jet&&flying&&rise>.06,!jet&&flying&&rise<-.06);
         Vec3 velocity=v.getDeltaMovement();
         if(!forward&&!flying){stop();return;}
+        if(column&&Vehicles.superb(v)&&velocity.horizontalDistance()>cruise+.055)Superb.brake(v);
         Vec3 step=dir.scale(cruise).add(0,flying?rise:0,0);
         compensate(flying);
         if(!clearMove(step,flying)){stop();return;}
@@ -311,68 +351,17 @@ final class EscortPath {
         if(!flying)shortfall=shortfall.multiply(1,0,1);
         if(clearMove(shortfall,flying))v.move(MoverType.SELF,shortfall);
     }
-    private boolean rejoin(Entity lead,Vec3 slot,Vec3 heading,Vec3 right,double width,boolean flying){
-        if(v.isPassenger()||v.getPassengers().stream().anyMatch(p->!(p instanceof WingPilot)))return false;
-        boolean inSky=air&&airborne(lead);
-        if(flying&&!inSky&&airborne(v))return false;
-        float yaw=v.getYRot();
-        v.setYRot(lead.getYRot());
-        for(int i=0;i<9;i++){
-            double shift=i%3==0?0:i%3==1?1:-1;
-            var pos=slot.add(right.scale(shift*width)).subtract(heading.scale((i/3)*(size.halfLength()*2+3)));
-            if(!inSky){
-                pos=surface(pos,lead);
-                if(pos==null)continue;
+    // Search short arcs only when the direct corridor is obstructed. The
+    // first viable direction wins on the preferred side, then the other.
+    // Never turn through another car just because its station is occupied.
+    private int bypass(float yaw,int preferred,double probe){
+        for(int angle:new int[]{16,32,52,73}){
+            for(int side:new int[]{preferred,-preferred}){
+                Vec3 offset=Vec3.directionFromRotation(0,yaw+side*angle).scale(Math.max(2.6,probe));
+                if(clearMove(offset,false))return side;
             }
-            if(!free(pos.subtract(v.position()),inSky))continue;
-            var box=VehicleGeometry.bounds(v,pos).deflate(.02);
-            var world=v.level();
-            if(world.getBlockCollisions(v,box).iterator().hasNext()||!world.noCollision(v,box)
-                    ||!world.getEntities(v,box.inflate(1),e->e.getRootVehicle()!=v&&e instanceof LivingEntity).isEmpty())continue;
-            if(!inSky&&!supported(pos,heading,right))continue;
-            // moveTo keeps the same passengers, cargo, health and energy.
-            v.moveTo(pos.x,pos.y,pos.z,lead.getYRot(),inSky?lead.getXRot():0);
-            if(air&&!rotor)Departure.gear(v,inSky&&Departure.clearance(v,5));
-            reset();launched=true;
-            var momentum=lead.getDeltaMovement();
-            if(momentum.lengthSqr()>100)momentum=Vec3.ZERO;
-            v.setDeltaMovement(inSky?momentum:momentum.multiply(1,0,1));
-            cruise=momentum.horizontalDistance();climbRate=inSky?momentum.y:0;
-            return true;
         }
-        v.setYRot(yaw);
-        return false;
-    }
-    private Vec3 surface(Vec3 at,Entity chief){
-        var world=v.level();
-        var block=BlockPos.containing(at);
-        if(!world.hasChunkAt(block))return null;
-        if(boat){
-            if(!chief.isInWater()&&!"BOAT".equals(Vehicles.kind(chief)))return null;
-            return at;
-        }
-        if(airborne(chief))return null;
-        for(int i=0;i<5;i++){
-            var floor=block.offset(0,i%2==0?i/2-1:-(i+1)/2-1,0);
-            var state=world.getBlockState(floor);
-            if(!state.getFluidState().isEmpty())continue;
-            var shape=state.getCollisionShape(world,floor);
-            if(shape.isEmpty())continue;
-            double y=floor.getY()+shape.max(net.minecraft.core.Direction.Axis.Y);
-            if(Math.abs(y-at.y)<=1.15)return new Vec3(at.x,y,at.z);
-        }
-        return null;
-    }
-    private boolean supported(Vec3 at,Vec3 heading,Vec3 right){
-        var level=v.level();
-        for(int i=-1;i<=1;i++)for(int k=-1;k<=1;k++){
-            var pos=at.add(heading.scale(i*size.halfLength()*.72)).add(right.scale(k*size.halfWidth()*.73));
-            BlockPos below=BlockPos.containing(pos.add(0,-.32,0));
-            if(boat){
-                if(!level.getFluidState(below).is(FluidTags.WATER))return false;
-            }else if(!level.getFluidState(below).isEmpty()||level.getBlockState(below).getCollisionShape(level,below).isEmpty())return false;
-        }
-        return true;
+        return 0;
     }
     private boolean free(Vec3 step,boolean flying){
         var floor=v.position().add(step);
@@ -389,7 +378,7 @@ final class EscortPath {
         }
         for(var e:level.getEntities(v,box.inflate(3),e->e.getRootVehicle()!=v&&(e instanceof Player||Vehicles.isVehicle(e)))){
             var unit=Vehicles.isVehicle(e)?VehicleGeometry.bounds(e,e.position()):e.getBoundingBox();
-            if(unit.inflate(.34).intersects(box))return false;
+            if(unit.inflate(.34).intersects(box)){traffic=true;return false;}
         }
         return true;
     }

@@ -203,8 +203,11 @@ final class AssemblyScene {
         return scene;
     }
     boolean active(){return v!=null&&(!job.delivered()||MC.level.getGameTime()-job.finish()<Workshop.REVEAL_TICKS);}
+    private boolean quick(){
+        return job.duration()==Workshop.QUICK_TICKS&&Vehicles.superb(v);
+    }
     private double clock(Post p,long t,float dt){
-        return (t-job.finish()+job.duration()+dt)*(job.duration()==Workshop.QUICK_TICKS?1.38:1)+p.offset;
+        return (t-job.finish()+job.duration()+dt)*(quick()?1.38:1)+p.offset;
     }
     private static double rail(double u){
         // Short acceleration ramps with constant speed between them.
@@ -212,7 +215,7 @@ final class AssemblyScene {
         return (t<r?t*t/(2*r):t>1-r?1-r-(1-t)*(1-t)/(2*r):t-r*.5)/(1-r);
     }
     private double approach(Post p){
-        return Math.min(Math.min(job.duration()*.57,85),Math.max(22,p.home.distanceTo(p.feet)*7.35));
+        return Math.min(Math.min(job.duration()*(quick()?.28:.57),85),Math.max(22,p.home.distanceTo(p.feet)*(quick()?5.4:7.35)));
     }
     // Keep the cross aisle clear until the centre module has passed.
     private double release(Post p){
@@ -269,7 +272,7 @@ final class AssemblyScene {
                 if((int)phase%9==5)play(tip,"weld",.58f,1.04f);
                 if(now%5==0)MC.level.addParticle(ParticleTypes.SMOKE,tip.x,tip.y,tip.z,0,.032,0);
                 MC.level.addParticle(ParticleTypes.ELECTRIC_SPARK,tip.x,tip.y,tip.z,.01,.027,-.01);
-            }else if(phase>=15&&phase<(job.duration()==Workshop.QUICK_TICKS?16.55:16)){
+            }else if(phase>=15&&phase<(quick()?16.55:16)){
                 play(tip,"wrench",.48f,.95f+.01f*p.offset);
             }
         }

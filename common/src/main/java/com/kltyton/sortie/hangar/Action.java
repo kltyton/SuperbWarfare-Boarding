@@ -6,7 +6,11 @@ import net.minecraft.network.FriendlyByteBuf;
 public record Action(BlockPos center, long version, int op, int a, int b, int c, DispatchPlan plan, String key) {
     public static final int SAVE=0, LAUNCH=1, MARK=3, ROUTE=4, ACCESS=5,
             DISC=6, BOARD=7, SKIP=11, CLEAR=12, REPAIR=13, OUTLINE=14,
-            AREA=16, PICK=17, CAPTURE=18, INTAKE=19, RESET_AREA=20, ORDER=22, ROSTER=23, ASSEMBLE=24, TRACK=25, REFRESH=26, LAYOUT=27;
+            AREA=16, PICK=17, CAPTURE=18, INTAKE=19, RESET_AREA=20, ORDER=22, ROSTER=23, ASSEMBLE=24, TRACK=25, REFRESH=26, LAYOUT=27, ENTRY=28;
+    public static final int ENTRY_TICKS=207, ENTRY_PULSE=5;
+    public static Action entry(int ride,long take,int phase){
+        return new Action(BlockPos.ZERO,take,ENTRY,ride,phase,0);
+    }
     public Action(BlockPos center,long version,int op,int a,int b,int c,DispatchPlan plan){
         this(center,version,op,a,b,c,plan,"");
     }

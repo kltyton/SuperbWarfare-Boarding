@@ -14,10 +14,9 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.*;
 
-/** Photos the actual ride at render time. The player's input and entity are never replaced. */
+/** Both views film live entities. Only an entrance requests a bounded driver assist. */
 public final class FlightDirector {
     private FlightDirector(){}
     private static final Minecraft MC=Minecraft.getInstance();
@@ -56,7 +55,7 @@ public final class FlightDirector {
         anthem=null;selection=null;
         if(resume&&previous!=null&&VehicleRadio.player==previous)previous.resume();
     }
-    private static final int ESTABLISH=38, PASS=91, REVEAL=108, END=207;
+    private static final int ESTABLISH=38, PASS=91, REVEAL=108, END=Action.ENTRY_TICKS;
     public record Frame(Vec3 eye,float yaw,float pitch,float roll){}
     static void roster(CompoundTag roster){
         for(int i=0;i<members.length;i++)members[i]=roster.hasUUID("unit"+i)?roster.getUUID("unit"+i):null;
@@ -70,6 +69,7 @@ public final class FlightDirector {
     private static void stop(){
         if(show==null)return;
         var s=show;show=null;
+        if(s.entry&&MC.getConnection()!=null&&MC.level==s.lead.level())s.control(0);
         MC.options.setCameraType(s.pov);
         MC.options.hideGui=s.hidden;
     }
@@ -105,7 +105,23 @@ public final class FlightDirector {
         while(FlightClient.KEYS[4].consumeClick())if(!blocked)toggle(false);
     }
     static void skip(){stop();}
+    static void entrySample(CompoundTag n){
+        if(show==null||!show.entry||show.token!=n.getLong("entryPose"))return;
+        for(int i=0;i<4;i++){
+            if(!n.contains("id"+i))continue;
+            var actor=MC.level.getEntity(n.getInt("id"+i));
+            if(actor==null||!show.actors.contains(actor))continue;
+            show.tracks.computeIfAbsent(actor,key->new EntryTrack()).accept(n.getInt("age"),
+                    new Vec3(n.getDouble("x"+i),n.getDouble("y"+i),n.getDouble("z"+i)),show.tick);
+        }
+    }
     public static Vec3 correction(Entity actor,float t){
+        if(show!=null&&show.entry){
+            var vehicle=actor.getRootVehicle();
+            var sample=show.tracks.get(vehicle);
+            if(sample!=null&&sample.ready(show.tick))
+                return sample.offset(position(vehicle,t),show.tick,t,END,show.air);
+        }
         if(show==null||show.offsets.isEmpty())return TowMotion.correction(actor,t);
         Entity root=actor.getRootVehicle();
         Relative r=show.offsets.get(root);
@@ -118,6 +134,10 @@ public final class FlightDirector {
         // Saturate the residual smoothly. A hard four-block cut used to
         // oscillate between the corrected and uncorrected pose in a turn.
         double residual=shift.length();
+        if(!show.air){
+            if(residual>.42)fade*=.42/residual;
+            return shift.multiply(1,0,1).scale(fade);
+        }
         if(residual>2)fade*=(2+2*Math.tanh((residual-2)*.5))/residual;
         return shift.scale(fade);
     }
@@ -146,7 +166,7 @@ public final class FlightDirector {
     public static void render(GuiGraphics gui){
         if(show!=null&&show.entry)show.paint(gui);
     }
-    private static final class Show {
+    static final class Show {
         final Entity lead;
         final boolean entry,air;
         final CameraType pov=MC.options.getCameraType();
@@ -154,11 +174,26 @@ public final class FlightDirector {
         final VehicleGeometry.Profile profile;
         final List<Entity> actors=new ArrayList<>(4);
         final Map<Entity,Relative> offsets=new IdentityHashMap<>();
+        final long token=ThreadLocalRandom.current().nextLong();
+        final EntryCamera entrance;
+        final Map<Entity,EntryTrack> tracks=new IdentityHashMap<>();
+        void control(int phase){Network.send(Action.entry(lead.getId(),token,phase));}
+        private void refresh(){
+            actors.clear();actors.add(lead);
+            if(lead.getUUID().equals(members[0])){
+                var near=lead.level().getEntities(lead,lead.getBoundingBox().inflate(128),
+                        e->e.isAlive()&&e.isVehicle()&&Vehicles.isVehicle(e));
+                for(int i=1;i<4;i++)for(var e:near)if(e.getUUID().equals(members[i])){
+                    actors.add(e);break;
+                }
+            }
+            offsets.keySet().retainAll(actors);
+            tracks.keySet().retainAll(actors);
+        }
         void sampleOffsets(){
-            if(!air)return;
             for(var unit:actors){
                 if(unit==lead)continue;
-                if(!unit.isAlive()||lead.onGround()||unit.onGround()||unit.isInWater()){
+                if(!unit.isAlive()||air&&(lead.onGround()||unit.onGround()||unit.isInWater())){
                     offsets.remove(unit);continue;
                 }
                 Vec3 relative=unit.position().subtract(lead.position());
@@ -170,7 +205,7 @@ public final class FlightDirector {
         FlightOverlay title;
         int tick,shot,span,cut,take;
         float time;
-        boolean stamp;
+        boolean stamp,raised;
         Vec3 locked,boom,framing;
         float sampled;
         double steadyRoll;
@@ -180,19 +215,15 @@ public final class FlightDirector {
             profile=VehicleGeometry.profile(v);
             String kind=Vehicles.kind(v);
             air=kind.equals("AIRPLANE")||kind.equals("HELICOPTER");
-            actors.add(v);
-            if(v.getUUID().equals(members[0]))for(var candidate:v.level().getEntities(v,v.getBoundingBox().inflate(100),Vehicles::isVehicle))
-                for(int i=1;i<4;i++)if(candidate.getUUID().equals(members[i])&&candidate.isVehicle()){
-                    actors.add(candidate);break;
-                }
+            refresh();
+            entrance=entry?new EntryCamera(v,style,sign,air):null;
             sampleOffsets();
             MC.options.setCameraType(CameraType.THIRD_PERSON_BACK);
             MC.options.hideGui=false;
             if(entry){
                 card=new SquadronCard(false);
-                title=new FlightOverlay();title.begin();
-                card.title(title,120,FlightOverlay.TITLE_TOP,actors.size(),MC.player.getGameProfile().getName());
-                title.commit();
+                title=new FlightOverlay(false,"dynamic/entry");
+                control(1);
                 startSong(card.theme);
             }
             choose();
@@ -217,12 +248,19 @@ public final class FlightDirector {
                     default -> 89;
                 };
             }
-            cut=tick;locked=boom=framing=null;cached=null;take++;
+            cut=tick;raised=false;locked=boom=framing=null;cached=null;take++;
         }
         void advance(){
             tick++;
-            sampleOffsets();
             if(entry&&tick>=END){stop();return;}
+            if(entry&&tick%Action.ENTRY_PULSE==0)control(2);
+            if(tick%8==1)refresh();
+            sampleOffsets();
+            if(entry&&tick==PASS){
+                title.begin();
+                card.title(title,120,FlightOverlay.TITLE_TOP,actors.size(),MC.player.getGameProfile().getName());
+                title.commit();
+            }
             if(tick-cut>=span)choose();
             if(entry){
                 if(tick==REVEAL-10)GroundCrew.fx("squadron_sweep",.7f);
@@ -238,7 +276,8 @@ public final class FlightDirector {
             title.title(gui,w,h,alpha,stage);
             if(alpha>.4)card.item(gui,w,h,120,FlightOverlay.TITLE_TOP);
         }
-        double fov(){return switch(shot){
+        double fov(){if(entry)return entrance.lens(shot);
+            return switch(shot){
             case 1,5 -> 43;
             case 3 -> 37;
             case 4 -> 31;
@@ -248,7 +287,7 @@ public final class FlightDirector {
             case 7 -> actors.size()==1?32:39;
             default -> 48;
         };}
-        private static Vec3 at(Entity e,float t){
+        static Vec3 at(Entity e,float t){
             // Use the same two endpoints as LevelRenderer#renderEntity. Modded
             // riders can reset the entity's movement history during tick().
             return position(e,t).add(correction(e,t)).add(0,Math.max(.43,VehicleGeometry.profile(e).height()*.47),0);
@@ -264,6 +303,11 @@ public final class FlightDirector {
             time=tick+dt;
             double u=Mth.clamp((time-cut)/span,0,1);
             double glide=.70*u+.30*u*u*(3-2*u);
+            if(entry){
+                cached=entrance.frame(actors,shot,glide,dt,time-sampled);
+                sampled=time;
+                return cached;
+            }
             double turn=glide-.5;
             double length=Math.max(1.2,profile.halfLength()),width=Math.max(.78,profile.halfWidth());
             double height=profile.height();
@@ -349,7 +393,7 @@ public final class FlightDirector {
                     // Pass the rear quarter, cross the pilot's eye line,
                     // then clear the nose for the wide formation portrait.
                     double profileSlide=style%3==1?1-glide:glide;
-                    double stage=entry?glide:profileSlide;
+                    double stage=profileSlide;
                     x=side*(width+scale*(1.11-.36*stage));
                     y=height*(.43-.28*stage)+scale*(aloft?.14:.04);
                     z=length*(-1.24+2.87*stage);
@@ -412,11 +456,10 @@ public final class FlightDirector {
                         double proximity=1-ease((cross-radius*.85)/Math.max(1,radius*.85));
                         guard=Math.max(guard,(depth+radius*1.48)*proximity*weight);
                     }
-                    // The first title frame must already contain the outer pair.
-                    double coverage=entry?.94+.06*reveal:pull;
+                    double coverage=pull;
                     double d=Math.max(guard,portrait+coverage*(Math.min(140,wide)-portrait));
                     Vec3 focus=center.add(middle.scale(pull));
-                    aim=focus.add(vertical.scale(-d*(entry?.073+.012*leadIn:.045)));
+                    aim=focus.add(vertical.scale(-d*.045));
                     Vec3 cam=focus.add(sight.scale(d));
                     if(!aloft)cam=new Vec3(cam.x,Math.max(cam.y,lead.getY()+.85),cam.z);
                     entryEye=cam;
@@ -460,22 +503,24 @@ public final class FlightDirector {
             eye=center.add(boom);
             aim=center.add(framing);
             if(!aloft)eye=new Vec3(eye.x,Math.max(center.y-Math.max(.43,height*.47)+.57,eye.y),eye.z);
-            eye=clear(center,eye);
+            // A single collider ray misses leaves and lets the near plane travel
+            // inside the median. Keep the raised rail for the rest of this shot.
             double clearance=shot==9&&aloft?Math.max(.9,height*.48):scale*1.105;
-            if(eye.distanceToSqr(center)<clearance*clearance){
-                Vec3 high=clear(center,center.add(0,height+scale*1.4,0).subtract(forward.scale(scale*1.7)));
-                if(high.distanceToSqr(center)>eye.distanceToSqr(center))eye=high;
+            Vec3 desired=eye.subtract(center);
+            double fraction=EntryCamera.clearance(lead,center,desired);
+            eye=center.add(desired.scale(fraction));
+            if(raised||fraction<.62||eye.distanceToSqr(center)<clearance*clearance){
+                Vec3 high=new Vec3(0,height+scale*1.4,0).subtract(forward.scale(scale*1.7));
+                high=high.scale(EntryCamera.clearance(lead,center,high));
+                if(high.lengthSqr()>clearance*clearance||high.lengthSqr()>eye.distanceToSqr(center)){
+                    eye=center.add(high);
+                    raised=true;
+                }
                 aim=center;
             }
             Vec3 look=aim.subtract(eye);
             return cached=new Frame(eye,(float)Math.toDegrees(Math.atan2(-look.x,look.z)),
                     -(float)Math.toDegrees(Math.atan2(look.y,look.horizontalDistance())),(float)steadyRoll);
-        }
-        private Vec3 clear(Vec3 focus,Vec3 eye){
-            var hit=lead.level().clip(new ClipContext(focus,eye,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,lead));
-            if(hit.getType()==HitResult.Type.MISS)return eye;
-            Vec3 dir=eye.subtract(focus).normalize();
-            return hit.getLocation().subtract(dir.scale(.4));
         }
     }
 }

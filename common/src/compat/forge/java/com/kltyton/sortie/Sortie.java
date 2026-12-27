@@ -71,6 +71,7 @@ public final class Sortie {
         IEventBus bus = MinecraftForge.EVENT_BUS;
         bus.addListener(this::interact);bus.addListener(this::handover);
         bus.addListener(this::mount);bus.addListener(this::damage);
+        bus.addListener((net.minecraftforge.event.server.ServerStoppingEvent e)->EntryDrive.clear(e.getServer()));
         bus.addListener(this::drive); bus.addListener(this::join);
         Network.register(mod);
         if (FMLEnvironment.dist == Dist.CLIENT) ClientHooks.install(mod,bus);
@@ -86,7 +87,7 @@ public final class Sortie {
         if(Vehicles.isVehicle(e.getEntity()))Departure.track(e.getEntity());
     }
     private void drive(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
-        if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) return;
+        if(event.phase==net.minecraftforge.event.TickEvent.Phase.START){EntryDrive.beforeTick(event.getServer());return;}
         if(Platform.present("ywzj_vehicle"))com.kltyton.sortie.hangar.LimitlessBoarding.tick(event.getServer());
         Departure.tick(event.getServer());
     }
